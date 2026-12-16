@@ -33,11 +33,11 @@ def pick_fontname(family: str, is_bold: bool, is_italic: bool) -> str:
     fam = family if family in ("sans", "serif", "mono") else "sans"
     if fam == "serif":
         if is_bold and is_italic:
-            return "tibo"  # Times-BoldItalic
+            return "tibi"  # Times-BoldItalic
         if is_bold:
-            return "tibo"
+            return "tibo"  # Times-Bold
         if is_italic:
-            return "tiro"  # Times-Italic
+            return "tiit"  # Times-Italic
         return "tiro"  # Times-Roman
 
     if fam == "mono":
@@ -49,7 +49,6 @@ def pick_fontname(family: str, is_bold: bool, is_italic: bool) -> str:
             return "coit"  # Courier-Oblique
         return "cour"  # Courier
 
-    # Default: Helvetica (sans)
     if is_bold and is_italic:
         return "hebi"  # Helvetica-BoldOblique
     if is_bold:
@@ -130,7 +129,6 @@ async def apply_edits(file: UploadFile = File(...), edits_json: str = Form(...))
                 continue
 
             rect = fitz.Rect(bbox_vals)
-            # Slightly pad the redaction box so old glyph edges don't peek through
             padded_rect = fitz.Rect(
                 rect.x0 - 0.5,
                 rect.y0 - 0.5,
@@ -177,4 +175,3 @@ async def apply_edits(file: UploadFile = File(...), edits_json: str = Form(...))
         media_type="application/pdf",
         headers={"Content-Disposition": 'attachment; filename="edited.pdf"'},
     )
-  
