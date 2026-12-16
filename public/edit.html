@@ -7,6 +7,50 @@
     <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <link rel="stylesheet" href="/style.css" />
+    <style>
+      .backend-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding: 8px 12px;
+        margin-bottom: 10px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        background: #f8fafc;
+      }
+      .backend-bar input {
+        flex: 1 1 220px;
+        min-width: 180px;
+      }
+      .backend-pill {
+        font-size: 0.75rem;
+        font-weight: 600;
+        padding: 3px 8px;
+        border-radius: 999px;
+      }
+      .backend-pill.ok {
+        background: #dcfce7;
+        color: #166534;
+      }
+      .backend-pill.warn {
+        background: #fef9c3;
+        color: #854d0e;
+      }
+      .pdf-native-text.backend-span {
+        border: 1px dashed rgba(37, 99, 235, 0.45);
+        background: rgba(59, 130, 246, 0.05);
+      }
+      .pdf-native-text.backend-span:hover,
+      .pdf-native-text.backend-span.active-edit {
+        border: 1px solid #2563eb;
+        background: rgba(59, 130, 246, 0.14);
+      }
+      .pdf-native-text.edited-badge {
+        border: 1px solid #16a34a;
+        background: rgba(22, 163, 74, 0.12);
+      }
+    </style>
   </head>
   <body>
     <nav class="topbar" aria-label="Primary Navigation">
@@ -34,6 +78,15 @@
         <input id="editorImgInput" class="hidden-input" type="file" accept="image/*" />
         <input id="replaceImgInput" class="hidden-input" type="file" accept="image/*" />
 
+                <div class="backend-bar">
+          <span id="backendStatusPill" class="backend-pill warn">Backend: Not checked</span>
+          <input
+            id="backendUrlInput"
+            type="url"
+            placeholder="https://your-service-name.onrender.com"
+          />
+          <button id="testBackendBtn" type="button" class="btn btn-sm">Ping Backend</button>
+        </div>
         <div class="editor-shell">
           <div class="editor-topbar">
             <div>
@@ -289,6 +342,95 @@
         let replacingNativeImg = null;
         let signatureDataUrl = null;
         let uploadedImageDataUrl = null;
+        let lastSelectedPdfFile = null;
+        let backendPages = {};
+        let backendTextEdits = [];
+
+        const backendUrlInput = document.getElementById("backendUrlInput");
+        const backendStatusPill = document.getElementById("backendStatusPill");
+        const testBackendBtn = document.getElementById("testBackendBtn");
+        const BACKEND_STORAGE_KEY = "free_pdf_studio_render_url";
+
+        const savedBackendUrl = localStorage.getItem(BACKEND_STORAGE_KEY);
+        if (savedBackendUrl && backendUrlInput) {
+          backendUrlInput.value = savedBackendUrl;
+        }
+
+        function getBackendBaseUrl() {
+          const raw = ((backendUrlInput && backendUrlInput.value) || "").trim().replace(/\/+$/, "");
+          if (raw) {
+            localStorage.setItem(BACKEND_STORAGE_KEY, raw);
+          }
+          return raw;
+        }
+
+        async function pingBackend() {
+          const base = getBackendBaseUrl();
+          if (!base) {
+            backendStatusPill.className = "backend-pill warn";
+            backendStatusPill.textContent = "Backend: Enter Render URL";
+            return false;
+          }
+          backendStatusPill.className = "backend-pill warn";
+          backendStatusPill.textContent = "Waking Render (~30-60s)...";
+          try {
+            const res = await fetch(base + "/health", { method: "GET" });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            backendStatusPill.className = "backend-pill ok";
+            backendStatusPill.textContent = "Backend: Online";
+            statusEl.textContent = "Render backend is online (" + base + ").";
+            return true;
+          } catch (err) {
+            backendStatusPill.className = "backend-pill warn";
+            backendStatusPill.textContent = "Backend: Offline / Sleeping";
+            statusEl.textContent = "Backend health check failed: " + (err.message || err);
+            return false;
+          }
+        }
+
+        if (testBackendBtn) testBackendBtn.addEventListener("click", pingBackend);
+        if (backendUrlInput) {
+          backendUrlInput.addEventListener("change", () => {
+            getBackendBaseUrl();
+          });
+        }
+        if (savedBackendUrl) pingBackend();
+
+        async function inspectPdfOnBackend(fileObj) {
+          const base = getBackendBaseUrl();
+          if (!base || !fileObj) return false;
+          backendPages = {};
+          backendStatusPill.className = "backend-pill warn";
+          backendStatusPill.textContent = "Inspecting on Render...";
+          statusEl.textContent =
+            "Sending PDF to Render backend (/inspect) — cold start may take ~30-60s...";
+          const fd = new FormData();
+          fd.append("file", fileObj, fileObj.name || "document.pdf");
+          const res = await fetch(base + "/inspect", { method: "POST", body: fd });
+          if (!res.ok) {
+            const errText = await res.text();
+            throw new Error("Inspect failed (" + res.status + "): " + errText);
+          }
+          const data = await res.json();
+          (data.pages || []).forEach((pg) => {
+            backendPages[pg.page] = pg;
+          });
+          backendStatusPill.className = "backend-pill ok";
+          backendStatusPill.textContent = "Backend: Inspected";
+          return true;
+        }
+
+        function findExistingBackendEdit(pageNum, bbox) {
+          if (!Array.isArray(bbox) || bbox.length !== 4) return null;
+          return backendTextEdits.find(
+            (e) =>
+              e.page === pageNum &&
+              Math.abs(e.bbox[0] - bbox[0]) < 1.5 &&
+              Math.abs(e.bbox[1] - bbox[1]) < 1.5 &&
+              Math.abs(e.bbox[2] - bbox[2]) < 1.5 &&
+              Math.abs(e.bbox[3] - bbox[3]) < 1.5
+          );
+        }
 
         function hexToRgb01(hex) {
           const clean = (hex || "#0f172a").replace("#", "");
@@ -534,7 +676,10 @@
         pdfInput.addEventListener("change", async () => {
           const f = pdfInput.files && pdfInput.files[0];
           if (!f) return;
+          lastSelectedPdfFile = f;
           pdfFileName = f.name;
+          backendPages = {};
+          backendTextEdits = [];
           statusEl.textContent = "Loading PDF and detecting text fonts & images...";
           try {
             pdfOriginalBytes = await f.arrayBuffer();
@@ -556,8 +701,23 @@
             sheetContainer.style.display = "block";
             updateActionStates();
             await renderCurrentPage();
-            statusEl.textContent =
-              "Loaded! Tap any existing text to detect its font & edit with the same style.";
+
+            if (getBackendBaseUrl()) {
+              try {
+                await inspectPdfOnBackend(f);
+                renderOverlayItems();
+                statusEl.textContent =
+                  "PDF loaded & inspected via Render backend! Tap any blue-outlined text span to edit.";
+              } catch (bErr) {
+                backendStatusPill.className = "backend-pill warn";
+                backendStatusPill.textContent = "Backend: Check URL";
+                statusEl.textContent =
+                  "PDF rendered locally; /inspect failed (" + (bErr.message || bErr) + ").";
+              }
+            } else {
+              statusEl.textContent =
+                "Loaded! Enter Render URL above & tap Ping Backend to inspect spans via PyMuPDF, or edit directly.";
+            }
           } catch (err) {
             statusEl.textContent = "Error loading PDF: " + (err.message || err);
           }
@@ -738,6 +898,90 @@
         function renderOverlayItems() {
           overlayLayer.innerHTML = "";
           ensurePageStore(currentPage);
+
+          // 0. Backend PyMuPDF spans (when /inspect data is available for currentPage)
+          const pgBackend = backendPages[currentPage];
+          if (pgBackend && Array.isArray(pgBackend.spans) && pgBackend.width && pgBackend.height) {
+            const sx = renderCanvas.width / pgBackend.width;
+            const sy = renderCanvas.height / pgBackend.height;
+            pgBackend.spans.forEach((sp) => {
+              const existingEdit = findExistingBackendEdit(currentPage, sp.bbox);
+              const bx = sp.bbox[0] * sx;
+              const by = sp.bbox[1] * sy;
+              const bw = Math.max(18, (sp.bbox[2] - sp.bbox[0]) * sx);
+              const bh = Math.max(12, (sp.bbox[3] - sp.bbox[1]) * sy);
+
+              const box = document.createElement("div");
+              box.className = "pdf-native-text backend-span" + (existingEdit ? " edited-badge" : "");
+              box.style.left = bx + "px";
+              box.style.top = by + "px";
+              box.style.width = bw + "px";
+              box.style.height = bh + "px";
+              const weightLabel =
+                sp.is_bold && sp.is_italic ? "bolditalic" : sp.is_bold ? "bold" : sp.is_italic ? "italic" : "regular";
+              box.title =
+                (existingEdit ? "Edited: " + existingEdit.new_text + " | " : "") +
+                "Backend span (" + sp.family + " " + weightLabel + ", " + sp.size + "pt)";
+
+              box.addEventListener("pointerdown", (ev) => {
+                if (currentTool !== "text" && currentTool !== "select") return;
+                ev.stopPropagation();
+                ev.preventDefault();
+                box.classList.add("active-edit");
+
+                toolFontSize.value = String(Math.round(sp.size || 12));
+                toolFontFamily.value = sp.family || "sans";
+                toolFontWeight.value = weightLabel;
+
+                const startVal = existingEdit ? existingEdit.new_text : sp.text;
+                const colorHex = "#" + Number(sp.color || 0).toString(16).padStart(6, "0");
+
+                openInlineTextEditor(
+                  bx,
+                  by,
+                  startVal,
+                  sp.size || 12,
+                  sp.family || "sans",
+                  weightLabel,
+                  toolColor.value || colorHex,
+                  (newText) => {
+                    box.classList.remove("active-edit");
+                    backendTextEdits = backendTextEdits.filter(
+                      (e) =>
+                        !(
+                          e.page === currentPage &&
+                          Math.abs(e.bbox[0] - sp.bbox[0]) < 1.5 &&
+                          Math.abs(e.bbox[1] - sp.bbox[1]) < 1.5 &&
+                          Math.abs(e.bbox[2] - sp.bbox[2]) < 1.5 &&
+                          Math.abs(e.bbox[3] - sp.bbox[3]) < 1.5
+                        )
+                    );
+                    if (newText !== sp.text) {
+                      const cHex = toolColor.value || colorHex;
+                      const cNum = parseInt(cHex.replace("#", ""), 16) || 0;
+                      backendTextEdits.push({
+                        page: currentPage,
+                        bbox: sp.bbox,
+                        origin: sp.origin,
+                        new_text: newText,
+                        size: Number(toolFontSize.value || sp.size || 12),
+                        font: sp.font || "",
+                        family: toolFontFamily.value || sp.family || "sans",
+                        is_bold: (toolFontWeight.value || "").includes("bold"),
+                        is_italic: (toolFontWeight.value || "").includes("italic"),
+                        color: cNum,
+                      });
+                    }
+                    renderOverlayItems();
+                    statusEl.textContent =
+                      "Queued " + backendTextEdits.length + " backend text edit(s). Tap Apply changes > to export.";
+                  }
+                );
+              });
+
+              overlayLayer.appendChild(box);
+            });
+          }
 
           // 1. Existing PDF text spans: detect font family, weight & size on tap
           const nTexts = pageNativeTexts[currentPage] || [];
@@ -1441,9 +1685,41 @@
         applyChangesBtn.addEventListener("click", async () => {
           if (!totalPages) return;
           applyChangesBtn.disabled = true;
-          statusEl.textContent = "Applying changes with matching font styles...";
 
           try {
+            if (backendTextEdits.length > 0) {
+              const base = getBackendBaseUrl();
+              if (!base) {
+                throw new Error("Enter your Render backend URL at the top to apply backend text edits.");
+              }
+              const srcFile =
+                lastSelectedPdfFile ||
+                (pdfOriginalBytes
+                  ? new File([pdfOriginalBytes], pdfFileName || "document.pdf", { type: "application/pdf" })
+                  : null);
+              if (!srcFile) {
+                throw new Error("Original PDF file is missing.");
+              }
+              statusEl.textContent =
+                "Applying " + backendTextEdits.length + " text edit(s) on Render backend (/apply-edits)...";
+              const fd = new FormData();
+              fd.append("file", srcFile, srcFile.name || "document.pdf");
+              fd.append("edits_json", JSON.stringify(backendTextEdits));
+              const resp = await fetch(base + "/apply-edits", { method: "POST", body: fd });
+              if (!resp.ok) {
+                const errTxt = await resp.text();
+                throw new Error("/apply-edits failed (" + resp.status + "): " + errTxt);
+              }
+              const editedBuf = await resp.arrayBuffer();
+              pdfOriginalBytes = editedBuf;
+              backendTextEdits = [];
+              const outName = "edited-" + (pdfFileName || "document.pdf");
+              downloadPdfBytes(new Uint8Array(editedBuf), outName);
+              statusEl.textContent = "Applied backend text edits! Downloaded " + outName + ".";
+              return;
+            }
+
+            statusEl.textContent = "Applying changes with matching font styles...";
             const { PDFDocument, StandardFonts, rgb, degrees } = getPdfLib();
             const outDoc = await PDFDocument.create();
 
