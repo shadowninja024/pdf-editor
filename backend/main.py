@@ -129,14 +129,16 @@ async def apply_edits(file: UploadFile = File(...), edits_json: str = Form(...))
                 continue
 
             rect = fitz.Rect(bbox_vals)
-            padded_rect = fitz.Rect(
-                rect.x0 - 0.5,
-                rect.y0 - 0.5,
-                rect.x1 + 0.5,
-                rect.y1 + 0.5,
+            redact_rect = fitz.Rect(
+                rect.x0,
+                rect.y0 + 0.3,
+                rect.x1,
+                rect.y1 - 0.3,
             )
+            if redact_rect.width <= 0 or redact_rect.height <= 0:
+                redact_rect = rect
 
-            page.add_redact_annot(padded_rect, fill=(1, 1, 1))
+            page.add_redact_annot(redact_rect, fill=(1, 1, 1))
             page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE)
 
             new_text = str(edit.get("new_text", ""))
@@ -152,6 +154,12 @@ async def apply_edits(file: UploadFile = File(...), edits_json: str = Form(...))
                 is_bold = bool(edit.get("is_bold", False))
                 is_italic = bool(edit.get("is_italic", False))
                 fontname = pick_fontname(family, is_bold, is_italic)
+
+                # Fit text within available span width if slightly wider in standard font
+                max_w = max(rect.width * 1.15, rect.width + 12.0)
+                text_w = fitz.get_text_length(new_text, fontname=fontname, fontsize=size)
+                if text_w > max_w and text_w > 0:
+                    size = max(5.0, round(size * (max_w / text_w), 2))
 
                 color_int = int(edit.get("color", 0))
                 r = ((color_int >> 16) & 255) / 255.0
