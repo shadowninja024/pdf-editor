@@ -26,7 +26,7 @@ def family_of(name):
     if any(x in n for x in ("times", "garamond", "georgia", "cambria")):
         return "serif"
     return "sans"
-    def font_of(family, bold, italic):
+def font_of(family, bold, italic):
     base = {
         "sans": ("helv", "hebo", "heit", "hebi"),
         "serif": ("tiro", "tibo", "tiit", "tibi"),
@@ -45,7 +45,7 @@ async def read_doc(file):
         return doc
     except Exception as exc:
         raise HTTPException(400, f"Cannot open PDF: {exc}")
-        @app.post("/inspect")
+@app.post("/inspect")
 async def inspect(file: UploadFile = File(...)):
     doc = await read_doc(file)
     try:
@@ -62,7 +62,7 @@ async def inspect(file: UploadFile = File(...)):
                             continue
                         name = sp.get("font", "")
                         flags = sp.get("flags", 0)
-                                                spans.append({
+                        spans.append({
                             "text": sp["text"],
                             "bbox": list(sp["bbox"]),
                             "origin": list(sp["origin"]),
@@ -82,7 +82,7 @@ async def inspect(file: UploadFile = File(...)):
         return {"pages": pages}
     finally:
         doc.close()
-        @app.post("/apply-edits")
+@app.post("/apply-edits")
 async def apply_edits(
     file: UploadFile = File(...),
     edits_json: str = Form(...)
@@ -101,7 +101,7 @@ async def apply_edits(
             try:
                 page_no = int(edit["page"])
                 rect = fitz.Rect([float(v) for v in edit["bbox"]])
-                                if (
+                if (
                     not 1 <= page_no <= len(doc)
                     or not rect.is_finite
                     or rect.is_empty
@@ -118,7 +118,7 @@ async def apply_edits(
 
             except (KeyError, ValueError, TypeError, OverflowError) as exc:
                 raise HTTPException(400, f"Invalid edit: {exc}")
-                        for page_no, entries in pending.items():
+        for page_no, entries in pending.items():
             page = doc[page_no - 1]
 
             # Remove selected text regions
@@ -139,7 +139,7 @@ async def apply_edits(
                 text = str(edit.get("new_text", ""))
                 if not text:
                     continue
-                                    size = max(
+                size = max(
                     5,
                     min(96, float(edit.get("size", 12)))
                 )
@@ -164,7 +164,7 @@ async def apply_edits(
 
                 x = float(origin[0])
                 y = float(origin[1])
-                                try:
+                try:
                     width = fitz.get_text_length(
                         text,
                         fontname=font,
@@ -190,7 +190,7 @@ async def apply_edits(
                         fontname=font,
                         color=color
                     )
-                                                    except Exception as exc:
+                except Exception as exc:
                     raise HTTPException(
                         422,
                         f"Cannot insert text on page {page_no}: {exc}"
