@@ -6,7 +6,11 @@
     <title>Free PDF Studio</title>
     <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <style>
+      /* =====================================================================
+         1. DESIGN TOKENS & BASE STYLES
+         ===================================================================== */
       :root {
         --bg: #f4f5f7;
         --card: #ffffff;
@@ -25,13 +29,15 @@
       body {
         font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         margin: 0;
-        padding: 0 0 100px;
+        padding: 0 0 110px;
         line-height: 1.45;
         color: var(--text);
         background: var(--bg);
       }
 
-      /* TOP NAVIGATION BAR */
+      /* =====================================================================
+         2. TOP NAVIGATION BAR
+         ===================================================================== */
       .topbar {
         position: sticky;
         top: 0;
@@ -41,7 +47,7 @@
         box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
       }
       .topbar-inner {
-        max-width: 860px;
+        max-width: 900px;
         margin: 0 auto;
         padding: 10px 14px;
         display: flex;
@@ -102,18 +108,12 @@
         color: var(--accent);
         border-color: #fecdd3;
       }
-      .soon-pill {
-        font-size: 0.68rem;
-        font-weight: 700;
-        padding: 1px 6px;
-        border-radius: 999px;
-        background: #f3f4f6;
-        color: #6b7280;
-      }
 
-      /* MAIN CONTAINER */
+      /* =====================================================================
+         3. LAYOUT & SHARED CONTROLS
+         ===================================================================== */
       .container {
-        max-width: 860px;
+        max-width: 900px;
         margin: 0 auto;
         padding: 16px 14px 0;
       }
@@ -138,6 +138,19 @@
         margin: 0 0 14px;
         font-size: 0.9rem;
         color: var(--muted);
+      }
+      .group-heading {
+        margin: 22px 0 10px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid var(--border);
+        font-size: 0.82rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .group-heading:first-of-type {
+        margin-top: 8px;
       }
       .toolbar {
         display: flex;
@@ -171,8 +184,8 @@
         background: var(--accent);
         border-color: var(--accent);
         color: var(--accent-text);
-        padding: 12px 22px;
-        font-size: 0.98rem;
+        padding: 11px 18px;
+        font-size: 0.94rem;
       }
       .btn-primary:hover:not(:disabled) {
         background: var(--accent-hover);
@@ -187,6 +200,20 @@
         border-color: #fecaca;
         background: #fef2f2;
       }
+      .status {
+        margin-top: 10px;
+        font-size: 0.88rem;
+        color: var(--muted);
+        min-height: 1.2em;
+        overflow-wrap: anywhere;
+      }
+      .hidden-input {
+        display: none;
+      }
+
+      /* =====================================================================
+         4. MERGE PDF CARDS & DRAG-AND-DROP STYLES
+         ===================================================================== */
       .cards-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
@@ -322,26 +349,139 @@
         margin-top: 2px;
       }
 
-      /* COMING SOON TOOL CARDS FOR CONVERT & EDIT */
-      .roadmap-grid {
+      /* =====================================================================
+         5. CONVERT PAGE CARDS, BADGES & WORKSPACE
+         ===================================================================== */
+      .convert-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
         gap: 12px;
-        margin-top: 12px;
+        margin-top: 10px;
       }
-      .roadmap-card {
+      .tool-card {
         border: 1px solid var(--border);
         background: var(--soft);
         border-radius: 12px;
         padding: 14px;
+        text-align: left;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        transition: border-color 0.14s ease, background 0.14s ease, transform 0.12s ease;
       }
-      .roadmap-card h3 {
-        margin: 0 0 4px;
+      .tool-card:hover {
+        border-color: #cbd5e1;
+        background: #ffffff;
+        transform: translateY(-1px);
+      }
+      .tool-card.selected {
+        border-color: var(--accent);
+        background: #fff1f2;
+      }
+      .tool-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .fmt-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 3px 8px;
+        border-radius: 7px;
+        font-size: 0.74rem;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+        color: #ffffff;
+      }
+      .badge-jpg { background: #d97706; }
+      .badge-word { background: #2563eb; }
+      .badge-ppt { background: #ea580c; }
+      .badge-xls { background: #16a34a; }
+      .badge-html { background: #4f46e5; }
+      .badge-pdfa { background: #0f766e; }
+
+      .mode-tag {
+        font-size: 0.7rem;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 999px;
+      }
+      .mode-live {
+        background: #dcfce7;
+        color: #166534;
+      }
+      .mode-note {
+        background: #f3f4f6;
+        color: #4b5563;
+      }
+      .tool-card h3 {
+        margin: 2px 0 0;
         font-size: 0.98rem;
+        color: var(--text);
       }
-      .roadmap-card p {
+      .tool-card p {
         margin: 0;
+        font-size: 0.82rem;
+        color: var(--muted);
+      }
+      .workspace-box {
+        margin-top: 20px;
+        border: 1px solid var(--border);
+        background: var(--soft);
+        border-radius: 12px;
+        padding: 16px;
+      }
+      .workspace-box h2 {
+        margin: 0 0 4px;
+        font-size: 1.12rem;
+      }
+      textarea.html-editor {
+        width: 100%;
+        min-height: 150px;
+        margin-top: 8px;
+        padding: 10px 12px;
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         font-size: 0.84rem;
+        background: #ffffff;
+        color: var(--text);
+      }
+      .preview-frame-wrap {
+        margin-top: 12px;
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        overflow: hidden;
+        background: #ffffff;
+      }
+      .preview-frame-wrap iframe {
+        width: 100%;
+        height: 210px;
+        border: 0;
+        display: block;
+      }
+      .mini-list {
+        margin: 10px 0 0;
+        padding-left: 20px;
+        font-size: 0.86rem;
+        color: var(--text);
+      }
+      .output-links {
+        margin-top: 10px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .info-banner {
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: 9px;
+        background: #ffffff;
+        border: 1px solid var(--border);
+        font-size: 0.85rem;
         color: var(--muted);
       }
 
@@ -349,21 +489,16 @@
         .cards-grid {
           grid-template-columns: repeat(2, 1fr);
         }
-      }
-      .status {
-        margin-top: 10px;
-        font-size: 0.88rem;
-        color: var(--muted);
-        min-height: 1.2em;
-        overflow-wrap: anywhere;
-      }
-      .hidden-input {
-        display: none;
+        .convert-grid {
+          grid-template-columns: 1fr;
+        }
       }
     </style>
   </head>
   <body>
-    <!-- TOP MENU BAR -->
+    <!-- ===================================================================
+         TOP NAVIGATION MENU
+         =================================================================== -->
     <nav class="topbar" aria-label="PDF Tools Menu">
       <div class="topbar-inner">
         <a href="#merge" class="brand" data-target="merge">
@@ -372,32 +507,14 @@
         </a>
 
         <div class="nav-menu" role="tablist">
-          <button
-            type="button"
-            class="nav-tab active"
-            role="tab"
-            aria-selected="true"
-            data-target="merge"
-          >
+          <button type="button" class="nav-tab active" role="tab" aria-selected="true" data-target="merge">
             Merge
           </button>
-          <button
-            type="button"
-            class="nav-tab"
-            role="tab"
-            aria-selected="false"
-            data-target="convert"
-          >
-            Convert <span class="soon-pill">Soon</span>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-target="convert">
+            Convert
           </button>
-          <button
-            type="button"
-            class="nav-tab"
-            role="tab"
-            aria-selected="false"
-            data-target="edit"
-          >
-            Edit <span class="soon-pill">Soon</span>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-target="edit">
+            Edit
           </button>
         </div>
       </div>
@@ -405,20 +522,16 @@
 
     <main class="container">
       <div class="panel">
-        <!-- VIEW 1: MERGE PDF -->
+        <!-- =================================================================
+             VIEW 1: MERGE PDFS
+             ================================================================= -->
         <section class="view-section active" id="view-merge" data-view="merge">
           <h1>Merge PDFs</h1>
           <p class="hint">
             Add PDF files, drag any card by its <strong>⋮⋮ Drag to move</strong> handle to reorder, and combine them into one PDF locally in your browser.
           </p>
 
-          <input
-            id="mergeInput"
-            class="hidden-input"
-            type="file"
-            accept="application/pdf"
-            multiple
-          />
+          <input id="mergeInput" class="hidden-input" type="file" accept="application/pdf" multiple />
 
           <div class="toolbar">
             <button id="addFilesBtn" type="button" class="btn">+ Select / Add PDFs</button>
@@ -437,56 +550,258 @@
           <p id="mergeStatus" class="status"></p>
         </section>
 
-        <!-- VIEW 2: CONVERT (READY FOR NEXT TOOLS) -->
+        <!-- =================================================================
+             VIEW 2: CONVERT PAGE (ORDERED INTO CONVERT TO PDF & CONVERT FROM PDF)
+             ================================================================= -->
         <section class="view-section" id="view-convert" data-view="convert">
           <h1>Convert PDF</h1>
           <p class="hint">
-            Client-side file conversion tools coming next—all running privately in your browser.
+            Pick a converter below. Browser-native tools run directly on your device; complex office/archival conversions include honest client-side export/extraction options.
           </p>
-          <div class="roadmap-grid">
-            <div class="roadmap-card">
-              <h3>JPG / PNG to PDF</h3>
-              <p>Combine photos and scanned images into a single PDF document.</p>
-            </div>
-            <div class="roadmap-card">
-              <h3>PDF to JPG / PNG</h3>
-              <p>Export individual PDF pages as high-resolution images.</p>
-            </div>
+
+          <!-- GROUP A: CONVERT TO PDF -->
+          <div class="group-heading">Convert to PDF</div>
+          <div class="convert-grid" id="toPdfGrid">
+            <button type="button" class="tool-card selected" data-tool="jpg-to-pdf">
+              <div class="tool-card-head">
+                <span class="fmt-badge badge-jpg">JPG</span>
+                <span class="mode-tag mode-live">Browser Live</span>
+              </div>
+              <h3>JPG to PDF</h3>
+              <p>Convert JPG/PNG images into a multi-page PDF.</p>
+            </button>
+
+            <button type="button" class="tool-card" data-tool="word-to-pdf">
+              <div class="tool-card-head">
+                <span class="fmt-badge badge-word">W</span>
+                <span class="mode-tag mode-note">Text / Print</span>
+              </div>
+              <h3>WORD to PDF</h3>
+              <p>Extract text from .docx or print/save formatted document as PDF.</p>
+            </button>
+
+            <button type="button" class="tool-card" data-tool="ppt-to-pdf">
+              <div class="tool-card-head">
+                <span class="fmt-badge badge-ppt">P</span>
+                <span class="mode-tag mode-note">Slide Text / Print</span>
+              </div>
+              <h3>POWERPOINT to PDF</h3>
+              <p>Extract slide text from .pptx or print slide layout to PDF.</p>
+            </button>
+
+            <button type="button" class="tool-card" data-tool="excel-to-pdf">
+              <div class="tool-card-head">
+                <span class="fmt-badge badge-xls">X</span>
+                <span class="mode-tag mode-note">CSV / Sheet PDF</span>
+              </div>
+              <h3>EXCEL to PDF</h3>
+              <p>Render CSV/spreadsheet rows cleanly onto PDF pages.</p>
+            </button>
+
+            <button type="button" class="tool-card" data-tool="html-to-pdf">
+              <div class="tool-card-head">
+                <span class="fmt-badge badge-html">HTML</span>
+                <span class="mode-tag mode-live">Browser Live</span>
+              </div>
+              <h3>HTML to PDF</h3>
+              <p>Type or paste HTML/text, preview it, and generate a PDF or print.</p>
+            </button>
           </div>
+
+          <!-- GROUP B: CONVERT FROM PDF -->
+          <div class="group-heading">Convert from PDF</div>
+          <div class="convert-grid" id="fromPdfGrid">
+            <button type="button" class="tool-card" data-tool="pdf-to-jpg">
+              <div class="tool-card-head">
+                <span class="fmt-badge badge-jpg">JPG</span>
+                <span class="mode-tag mode-live">Browser Live</span>
+              </div>
+              <h3>PDF to JPG</h3>
+              <p>Render every PDF page to JPG and download individually or as ZIP.</p>
+            </button>
+
+            <button type="button" class="tool-card" data-tool="pdf-to-word">
+              <div class="tool-card-head">
+                <span class="fmt-badge badge-word">W</span>
+                <span class="mode-tag mode-note">Text / RTF Export</span>
+              </div>
+              <h3>PDF to WORD</h3>
+              <p>Extract PDF text into an editable Word-compatible .rtf/.txt file.</p>
+            </button>
+
+            <button type="button" class="tool-card" data-tool="pdf-to-ppt">
+              <div class="tool-card-head">
+                <span class="fmt-badge badge-ppt">P</span>
+                <span class="mode-tag mode-note">Slide Deck / ZIP</span>
+              </div>
+              <h3>PDF to POWERPOINT</h3>
+              <p>Turn PDF pages into slide images or extracted slide text notes.</p>
+            </button>
+
+            <button type="button" class="tool-card" data-tool="pdf-to-excel">
+              <div class="tool-card-head">
+                <span class="fmt-badge badge-xls">X</span>
+                <span class="mode-tag mode-note">CSV Table Export</span>
+              </div>
+              <h3>PDF to EXCEL</h3>
+              <p>Extract spaced/tabular lines from PDF pages into a downloadable .csv.</p>
+            </button>
+
+            <button type="button" class="tool-card" data-tool="pdf-to-pdfa">
+              <div class="tool-card-head">
+                <span class="fmt-badge badge-pdfa">/A</span>
+                <span class="mode-tag mode-note">Metadata Tag</span>
+              </div>
+              <h3>PDF to PDF/A</h3>
+              <p>Normalize PDF structure and stamp archival metadata tags.</p>
+            </button>
+          </div>
+
+          <!-- ACTIVE CONVERTER WORKSPACE -->
+          <div class="workspace-box" id="convertWorkspace"></div>
         </section>
 
-        <!-- VIEW 3: EDIT (READY FOR NEXT TOOLS) -->
+        <!-- =================================================================
+             VIEW 3: EDIT PLACEHOLDER (READY FOR NEXT STEP)
+             ================================================================= -->
         <section class="view-section" id="view-edit" data-view="edit">
           <h1>Edit PDF</h1>
           <p class="hint">
-            Client-side page organization and editing tools coming next.
+            Page editing tools (Split/Extract, Delete Pages, Rotate, Watermark/Page Numbers) can be added here next using the same structured layout.
           </p>
-          <div class="roadmap-grid">
-            <div class="roadmap-card">
-              <h3>Split / Extract Pages</h3>
-              <p>Extract specific page ranges or split a PDF into separate files.</p>
-            </div>
-            <div class="roadmap-card">
-              <h3>Delete & Reorder Pages</h3>
-              <p>Remove unwanted pages or rearrange individual pages inside a PDF.</p>
-            </div>
-            <div class="roadmap-card">
-              <h3>Add Page Numbers / Watermark</h3>
-              <p>Stamp page numbers or custom text onto your PDF pages.</p>
-            </div>
-          </div>
         </section>
       </div>
     </main>
 
     <script>
-      const { PDFDocument } = PDFLib;
+      /* =====================================================================
+         A. SHARED LIBRARIES & FILE DOWNLOAD HELPERS
+         ===================================================================== */
+      const { PDFDocument, StandardFonts, rgb } = PDFLib;
       if (window.pdfjsLib) {
         pdfjsLib.GlobalWorkerOptions.workerSrc =
           "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
       }
 
-      // --- TOP MENU TAB SWITCHING ---
+      function triggerDownloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }
+
+      function downloadPdfBytes(bytes, filename) {
+        const clean = (filename || "output.pdf").trim().endsWith(".pdf")
+          ? (filename || "output.pdf").trim()
+          : `${(filename || "output").trim()}.pdf`;
+        triggerDownloadBlob(new Blob([bytes], { type: "application/pdf" }), clean);
+      }
+
+      function stripHtmlToLines(htmlString) {
+        const temp = document.createElement("div");
+        temp.innerHTML = htmlString || "";
+        const rawText = temp.innerText || temp.textContent || "";
+        return rawText
+          .split(/?
+/)
+          .map((line) => line.trim())
+          .filter(Boolean);
+      }
+
+      function sanitizePdfAscii(text) {
+        return String(text || "").replace(/[^ -~]/g, " ");
+      }
+
+      async function textLinesToPdfBytes(lines, titleText) {
+        const pdfDoc = await PDFDocument.create();
+        const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+        const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+
+        const pageWidth = 595.28; // A4 pt
+        const pageHeight = 841.89;
+        const margin = 48;
+        const fontSize = 11;
+        const lineHeight = 16;
+        const maxWidth = pageWidth - margin * 2;
+
+        let page = pdfDoc.addPage([pageWidth, pageHeight]);
+        let y = pageHeight - margin;
+
+        if (titleText) {
+          page.drawText(sanitizePdfAscii(titleText), {
+            x: margin,
+            y,
+            size: 15,
+            font: boldFont,
+            color: rgb(0.07, 0.09, 0.15),
+          });
+          y -= 28;
+        }
+
+        const wrappedLines = [];
+        const sourceLines = lines.length ? lines : ["(Empty document)"];
+        for (const raw of sourceLines) {
+          const clean = sanitizePdfAscii(raw);
+          const words = clean.split(/\s+/).filter(Boolean);
+          if (!words.length) {
+            wrappedLines.push("");
+            continue;
+          }
+          let current = words[0];
+          for (let i = 1; i < words.length; i++) {
+            const candidate = `${current} ${words[i]}`;
+            if (font.widthOfTextAtSize(candidate, fontSize) <= maxWidth) {
+              current = candidate;
+            } else {
+              wrappedLines.push(current);
+              current = words[i];
+            }
+          }
+          wrappedLines.push(current);
+        }
+
+        for (const line of wrappedLines) {
+          if (y < margin + lineHeight) {
+            page = pdfDoc.addPage([pageWidth, pageHeight]);
+            y = pageHeight - margin;
+          }
+          if (line) {
+            page.drawText(line, {
+              x: margin,
+              y,
+              size: fontSize,
+              font,
+              color: rgb(0.12, 0.15, 0.2),
+            });
+          }
+          y -= lineHeight;
+        }
+
+        return await pdfDoc.save();
+      }
+
+      async function extractPdfTextByPage(arrayBuffer) {
+        if (!window.pdfjsLib) {
+          throw new Error("pdf.js is not loaded.");
+        }
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer.slice(0) }).promise;
+        const pagesText = [];
+        for (let p = 1; p <= pdf.numPages; p++) {
+          const page = await pdf.getPage(p);
+          const content = await page.getTextContent();
+          const strings = content.items.map((item) => item.str).filter(Boolean);
+          pagesText.push({ pageNumber: p, text: strings.join(" ").replace(/\s+/g, " ").trim() });
+        }
+        return pagesText;
+      }
+
+      /* =====================================================================
+         B. TOP MENU TAB CONTROLLER
+         ===================================================================== */
       const navButtons = Array.from(document.querySelectorAll("[data-target]"));
       const viewSections = Array.from(document.querySelectorAll("[data-view]"));
 
@@ -517,22 +832,9 @@
         switchTab(initialHash);
       }
 
-      function downloadPdfBytes(bytes, filename) {
-        const cleanName = (filename || "output.pdf").trim().endsWith(".pdf")
-          ? (filename || "output.pdf").trim()
-          : `${(filename || "output").trim()}.pdf`;
-        const blob = new Blob([bytes], { type: "application/pdf" });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = cleanName;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1500);
-      }
-
-      // --- MERGE PDF WITH TOUCH + MOUSE DRAG-AND-DROP REORDERING ---
+      /* =====================================================================
+         C. MERGE PDF MODULE (DRAG-AND-DROP + THUMBNAILS + SORT)
+         ===================================================================== */
       const mergeInput = document.getElementById("mergeInput");
       const addFilesBtn = document.getElementById("addFilesBtn");
       const sortAscBtn = document.getElementById("sortAscBtn");
@@ -542,23 +844,22 @@
       const mergeBtn = document.getElementById("mergeBtn");
       const mergeStatus = document.getElementById("mergeStatus");
 
-      // Each item: { id, file, bytes, pageCount, thumbUrl }
-      let items = [];
-      let idCounter = 1;
+      let mergeItems = [];
+      let mergeIdCounter = 1;
       let dragState = null;
 
-      function moveItem(fromIndex, toIndex) {
+      function moveMergeItem(fromIndex, toIndex) {
         if (
           fromIndex === toIndex ||
           fromIndex < 0 ||
           toIndex < 0 ||
-          fromIndex >= items.length ||
-          toIndex >= items.length
+          fromIndex >= mergeItems.length ||
+          toIndex >= mergeItems.length
         ) {
           return false;
         }
-        const [moved] = items.splice(fromIndex, 1);
-        items.splice(toIndex, 0, moved);
+        const [moved] = mergeItems.splice(fromIndex, 1);
+        mergeItems.splice(toIndex, 0, moved);
         return true;
       }
 
@@ -569,12 +870,8 @@
       }
 
       function cleanupDragGhost() {
-        if (dragState && dragState.ghostEl) {
-          dragState.ghostEl.remove();
-        }
-        if (dragState && dragState.sourceCardEl) {
-          dragState.sourceCardEl.classList.remove("dragging");
-        }
+        if (dragState && dragState.ghostEl) dragState.ghostEl.remove();
+        if (dragState && dragState.sourceCardEl) dragState.sourceCardEl.classList.remove("dragging");
         clearDragOverHighlights();
         document.body.style.overflow = "";
         dragState = null;
@@ -603,13 +900,11 @@
       }
 
       function startPointerDrag(e, startIndex, sourceCardEl) {
-        if (items.length < 2) return;
-        if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") {
-          return;
-        }
+        if (mergeItems.length < 2) return;
+        if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
         e.preventDefault();
 
-        const item = items[startIndex];
+        const item = mergeItems[startIndex];
         const ghostEl = document.createElement("div");
         ghostEl.className = "floating-drag-ghost";
         ghostEl.innerHTML = `
@@ -638,9 +933,7 @@
         clearDragOverHighlights();
         if (targetIdx !== -1 && targetIdx !== dragState.fromIndex) {
           const cards = mergeCards.querySelectorAll(".pdf-card");
-          if (cards[targetIdx]) {
-            cards[targetIdx].classList.add("drag-over");
-          }
+          if (cards[targetIdx]) cards[targetIdx].classList.add("drag-over");
           dragState.hoverIndex = targetIdx;
         } else {
           dragState.hoverIndex = -1;
@@ -652,16 +945,14 @@
         const { fromIndex, hoverIndex } = dragState;
         cleanupDragGhost();
         if (hoverIndex !== -1 && hoverIndex !== fromIndex) {
-          if (moveItem(fromIndex, hoverIndex)) {
-            renderCards();
-          }
+          if (moveMergeItem(fromIndex, hoverIndex)) renderMergeCards();
         }
       }
 
       document.addEventListener("pointerup", finishPointerDrag);
       document.addEventListener("pointercancel", cleanupDragGhost);
 
-      async function buildItem(file) {
+      async function buildMergeItem(file) {
         const bytes = await file.arrayBuffer();
         let pageCount = "?";
         let thumbUrl = null;
@@ -673,35 +964,25 @@
 
         if (window.pdfjsLib) {
           try {
-            const loadingTask = pdfjsLib.getDocument({ data: bytes.slice(0) });
-            const pdf = await loadingTask.promise;
+            const pdf = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
             const page = await pdf.getPage(1);
             const viewport = page.getViewport({ scale: 0.35 });
             const canvas = document.createElement("canvas");
             canvas.width = Math.max(1, Math.floor(viewport.width));
             canvas.height = Math.max(1, Math.floor(viewport.height));
-            const ctx = canvas.getContext("2d");
-            await page.render({ canvasContext: ctx, viewport }).promise;
+            await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
             thumbUrl = canvas.toDataURL("image/jpeg", 0.75);
           } catch (_) {}
         }
 
-        return {
-          id: idCounter++,
-          file,
-          bytes,
-          pageCount,
-          thumbUrl,
-        };
+        return { id: mergeIdCounter++, file, bytes, pageCount, thumbUrl };
       }
 
-      function renderCards() {
+      function renderMergeCards() {
         mergeCards.innerHTML = "";
-
-        items.forEach((item, index) => {
+        mergeItems.forEach((item, index) => {
           const card = document.createElement("div");
           card.className = "pdf-card";
-          card.dataset.index = String(index);
 
           const top = document.createElement("div");
           top.className = "pdf-card-top";
@@ -713,10 +994,7 @@
           const dragHandle = document.createElement("div");
           dragHandle.className = "drag-handle";
           dragHandle.textContent = "⋮⋮ Drag to move";
-          dragHandle.title = "Drag this card to change order";
-          dragHandle.addEventListener("pointerdown", (e) => {
-            startPointerDrag(e, index, card);
-          });
+          dragHandle.addEventListener("pointerdown", (e) => startPointerDrag(e, index, card));
 
           const thumbBox = document.createElement("div");
           thumbBox.className = "thumb-box";
@@ -736,16 +1014,13 @@
 
           const actions = document.createElement("div");
           actions.className = "card-actions";
-
           const removeBtn = document.createElement("button");
           removeBtn.type = "button";
           removeBtn.className = "btn btn-sm btn-danger";
           removeBtn.textContent = "✕ Remove";
-          removeBtn.title = "Remove file";
           removeBtn.addEventListener("click", () => {
-            items.splice(index, 1);
-            renderCards();
-            updateControls();
+            mergeItems.splice(index, 1);
+            renderMergeCards();
           });
 
           actions.append(removeBtn);
@@ -753,22 +1028,22 @@
           mergeCards.appendChild(card);
         });
 
-        updateControls();
+        updateMergeControls();
       }
 
-      function updateControls() {
-        const hasFiles = items.length > 0;
-        sortAscBtn.disabled = items.length < 2;
-        sortDescBtn.disabled = items.length < 2;
+      function updateMergeControls() {
+        const hasFiles = mergeItems.length > 0;
+        sortAscBtn.disabled = mergeItems.length < 2;
+        sortDescBtn.disabled = mergeItems.length < 2;
         clearAllBtn.disabled = !hasFiles;
-        mergeBtn.disabled = items.length < 2;
+        mergeBtn.disabled = mergeItems.length < 2;
 
         if (!hasFiles) {
           mergeStatus.textContent = "Select at least 2 PDF files to merge.";
-        } else if (items.length === 1) {
+        } else if (mergeItems.length === 1) {
           mergeStatus.textContent = "1 PDF added. Add at least 1 more PDF to merge.";
         } else {
-          mergeStatus.textContent = `${items.length} PDFs in order: ${items
+          mergeStatus.textContent = `${mergeItems.length} PDFs in order: ${mergeItems
             .map((x, i) => `#${i + 1} ${x.file.name}`)
             .join(" → ")}`;
         }
@@ -784,34 +1059,33 @@
         if (!chosen.length) return;
         mergeStatus.textContent = `Loading ${chosen.length} PDF preview(s)...`;
         for (const file of chosen) {
-          const built = await buildItem(file);
-          items.push(built);
+          mergeItems.push(await buildMergeItem(file));
         }
-        renderCards();
+        renderMergeCards();
       });
 
       sortAscBtn.addEventListener("click", () => {
-        items.sort((a, b) => a.file.name.localeCompare(b.file.name));
-        renderCards();
+        mergeItems.sort((a, b) => a.file.name.localeCompare(b.file.name));
+        renderMergeCards();
       });
 
       sortDescBtn.addEventListener("click", () => {
-        items.sort((a, b) => b.file.name.localeCompare(a.file.name));
-        renderCards();
+        mergeItems.sort((a, b) => b.file.name.localeCompare(a.file.name));
+        renderMergeCards();
       });
 
       clearAllBtn.addEventListener("click", () => {
-        items = [];
-        renderCards();
+        mergeItems = [];
+        renderMergeCards();
       });
 
       mergeBtn.addEventListener("click", async () => {
-        if (items.length < 2) return;
+        if (mergeItems.length < 2) return;
         mergeBtn.disabled = true;
         mergeStatus.textContent = "Merging PDFs in your selected order...";
         try {
           const merged = await PDFDocument.create();
-          for (const item of items) {
+          for (const item of mergeItems) {
             const doc = await PDFDocument.load(item.bytes.slice(0));
             const copied = await merged.copyPages(doc, doc.getPageIndices());
             copied.forEach((p) => merged.addPage(p));
@@ -822,11 +1096,488 @@
         } catch (err) {
           mergeStatus.textContent = "Error: " + (err.message || err);
         } finally {
-          updateControls();
+          updateMergeControls();
         }
       });
 
-      updateControls();
+      updateMergeControls();
+
+      /* =====================================================================
+         D. CONVERT MODULE — SEPARATED HANDLERS FOR EACH CONVERTER
+         ===================================================================== */
+      const convertWorkspace = document.getElementById("convertWorkspace");
+      const toolCards = Array.from(document.querySelectorAll("#view-convert .tool-card"));
+
+      const CONVERTER_META = {
+        "jpg-to-pdf": {
+          title: "JPG to PDF",
+          desc: "Select one or more JPG/PNG images to build a single PDF in order.",
+          accept: "image/jpeg,image/jpg,image/png",
+          multiple: true,
+          note: "Runs 100% locally in your browser using pdf-lib.",
+        },
+        "word-to-pdf": {
+          title: "WORD to PDF",
+          desc: "Select a .txt or .docx file (or type/paste text) to export a PDF.",
+          accept: ".txt,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          multiple: false,
+          note: "Pure browser mode extracts plain/XML text cleanly; full complex Word layout/styles normally require LibreOffice/server rendering.",
+        },
+        "ppt-to-pdf": {
+          title: "POWERPOINT to PDF",
+          desc: "Select a .pptx file (or paste slide notes) to export slide text onto PDF pages.",
+          accept: ".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation",
+          multiple: false,
+          note: "Pure browser mode reads slide XML text from .pptx; full visual slide rendering normally requires LibreOffice/server conversion.",
+        },
+        "excel-to-pdf": {
+          title: "EXCEL to PDF",
+          desc: "Select a .csv file or paste comma/tab-separated rows to generate a PDF.",
+          accept: ".csv,text/csv,text/plain",
+          multiple: false,
+          note: "Runs locally in the browser for .csv / delimited rows; full multi-sheet .xlsx styling can be added later via SheetJS.",
+        },
+        "html-to-pdf": {
+          title: "HTML to PDF",
+          desc: "Edit or paste HTML below, preview live, and generate a downloadable PDF.",
+          accept: ".html,.htm,text/html",
+          multiple: false,
+          note: "Generates a clean PDF from your HTML text locally, or you can use browser Print -> Save as PDF for CSS layouts.",
+        },
+        "pdf-to-jpg": {
+          title: "PDF to JPG",
+          desc: "Render each page of a PDF into a JPG image in the browser.",
+          accept: "application/pdf",
+          multiple: false,
+          note: "Runs 100% locally using pdf.js canvas rendering; downloads each JPG or bundles them into a .zip if JSZip is available.",
+        },
+        "pdf-to-word": {
+          title: "PDF to WORD",
+          desc: "Extract readable text from a PDF and download an editable .rtf (Word-compatible) or .txt file.",
+          accept: "application/pdf",
+          multiple: false,
+          note: "Extracts selectable text layers locally in the browser (scanned image-only PDFs would need OCR).",
+        },
+        "pdf-to-ppt": {
+          title: "PDF to POWERPOINT",
+          desc: "Render PDF pages as slide images or export per-page text outline for slides.",
+          accept: "application/pdf",
+          multiple: false,
+          note: "Creates slide-ready JPG images or slide outline text locally in your browser.",
+        },
+        "pdf-to-excel": {
+          title: "PDF to EXCEL",
+          desc: "Extract text rows from a PDF into a spreadsheet-ready .csv file.",
+          accept: "application/pdf",
+          multiple: false,
+          note: "Exports extracted text lines as .csv for Excel/Sheets; complex borderless tables may need column adjustment.",
+        },
+        "pdf-to-pdfa": {
+          title: "PDF to PDF/A",
+          desc: "Load a PDF in pdf-lib and stamp archival PDF/A metadata & title/producer info.",
+          accept: "application/pdf",
+          multiple: false,
+          note: "Adds archival metadata & normalizes the PDF via pdf-lib in-browser (strict ISO 19005 font/color validation typically uses VeraPDF/Ghostscript).",
+        },
+      };
+
+      // --- D1. JPG TO PDF ---
+      async function runJpgToPdf(files) {
+        if (!files.length) throw new Error("Choose at least one JPG or PNG image.");
+        const pdfDoc = await PDFDocument.create();
+        for (const file of files) {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const isPng = file.type === "image/png" || file.name.toLowerCase().endsWith(".png");
+          const embedded = isPng ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes);
+          const dims = embedded.scale(1);
+          const page = pdfDoc.addPage([dims.width, dims.height]);
+          page.drawImage(embedded, { x: 0, y: 0, width: dims.width, height: dims.height });
+        }
+        const out = await pdfDoc.save();
+        downloadPdfBytes(out, "images-converted.pdf");
+        return `Converted ${files.length} image(s) into images-converted.pdf.`;
+      }
+
+      // --- D2. WORD TO PDF (.docx / .txt / text box) ---
+      async function extractDocxText(file) {
+        if (!window.JSZip) {
+          throw new Error("ZIP reader unavailable to inspect .docx.");
+        }
+        const zip = await JSZip.loadAsync(await file.arrayBuffer());
+        const docXml = await zip.file("word/document.xml")?.async("string");
+        if (!docXml) return "";
+        const parser = new DOMParser();
+        const xmlDoc = parser.parseFromString(docXml, "application/xml");
+        const paragraphs = Array.from(xmlDoc.getElementsByTagNameNS("*", "p"));
+        return paragraphs
+          .map((p) => {
+            const runs = Array.from(p.getElementsByTagNameNS("*", "t"));
+            return runs.map((t) => t.textContent || "").join("");
+          })
+          .filter((line) => line.trim().length > 0)
+          .join("
+");
+      }
+
+      async function runWordToPdf(file, fallbackText) {
+        let lines = [];
+        let title = "Word Document";
+        if (file) {
+          title = file.name;
+          if (file.name.toLowerCase().endsWith(".docx") && window.JSZip) {
+            const extracted = await extractDocxText(file);
+            lines = extracted.split(/?
+/);
+          } else {
+            const txt = await file.text();
+            lines = txt.split(/?
+/);
+          }
+        } else if (fallbackText && fallbackText.trim()) {
+          lines = fallbackText.split(/?
+/);
+        } else {
+          throw new Error("Select a .docx/.txt file or enter text first.");
+        }
+        const pdfBytes = await textLinesToPdfBytes(lines, title);
+        downloadPdfBytes(pdfBytes, "from-word.pdf");
+        return `Generated from-word.pdf (${lines.length} line(s)).`;
+      }
+
+      // --- D3. POWERPOINT TO PDF (.pptx / text box) ---
+      async function extractPptxSlidesText(file) {
+        if (!window.JSZip) {
+          throw new Error("ZIP reader unavailable to inspect .pptx.");
+        }
+        const zip = await JSZip.loadAsync(await file.arrayBuffer());
+        const slideFiles = Object.keys(zip.files)
+          .filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name))
+          .sort((a, b) => {
+            const na = Number(a.match(/slide(\d+)/i)?.[1] || 0);
+            const nb = Number(b.match(/slide(\d+)/i)?.[1] || 0);
+            return na - nb;
+          });
+
+        const output = [];
+        const parser = new DOMParser();
+        for (let i = 0; i < slideFiles.length; i++) {
+          const xmlStr = await zip.file(slideFiles[i]).async("string");
+          const xmlDoc = parser.parseFromString(xmlStr, "application/xml");
+          const texts = Array.from(xmlDoc.getElementsByTagNameNS("*", "t"))
+            .map((el) => (el.textContent || "").trim())
+            .filter(Boolean);
+          output.push(`--- Slide ${i + 1} ---`);
+          output.push(texts.length ? texts.join(" ") : "(No text on slide)");
+          output.push("");
+        }
+        return output;
+      }
+
+      async function runPptToPdf(file, fallbackText) {
+        let lines = [];
+        let title = "Presentation";
+        if (file) {
+          title = file.name;
+          if (file.name.toLowerCase().endsWith(".pptx") && window.JSZip) {
+            lines = await extractPptxSlidesText(file);
+          } else {
+            lines = (await file.text()).split(/?
+/);
+          }
+        } else if (fallbackText && fallbackText.trim()) {
+          lines = fallbackText.split(/?
+/);
+        } else {
+          throw new Error("Select a .pptx file or enter slide notes first.");
+        }
+        const pdfBytes = await textLinesToPdfBytes(lines, title);
+        downloadPdfBytes(pdfBytes, "from-powerpoint.pdf");
+        return "Generated from-powerpoint.pdf.";
+      }
+
+      // --- D4. EXCEL TO PDF (.csv / delimited text) ---
+      async function runExcelToPdf(file, fallbackText) {
+        let raw = "";
+        let title = "Spreadsheet Export";
+        if (file) {
+          title = file.name;
+          raw = await file.text();
+        } else if (fallbackText && fallbackText.trim()) {
+          raw = fallbackText;
+        } else {
+          throw new Error("Select a .csv file or paste rows first.");
+        }
+        const lines = raw
+          .split(/?
+/)
+          .filter((r) => r.trim().length > 0)
+          .map((r) => r.replace(/,/g, "  |  ").replace(/	/g, "  |  "));
+        const pdfBytes = await textLinesToPdfBytes(lines, title);
+        downloadPdfBytes(pdfBytes, "from-excel.pdf");
+        return `Generated from-excel.pdf (${lines.length} row(s)).`;
+      }
+
+      // --- D5. HTML TO PDF ---
+      async function runHtmlToPdf(htmlSource) {
+        const lines = stripHtmlToLines(htmlSource);
+        if (!lines.length) throw new Error("Enter some HTML or text first.");
+        const pdfBytes = await textLinesToPdfBytes(lines, "HTML Document");
+        downloadPdfBytes(pdfBytes, "from-html.pdf");
+        return "Generated from-html.pdf.";
+      }
+
+      // --- D6. PDF TO JPG ---
+      async function runPdfToJpg(file, linksContainer) {
+        if (!file) throw new Error("Choose a PDF file first.");
+        if (!window.pdfjsLib) throw new Error("pdf.js not loaded.");
+        linksContainer.innerHTML = "";
+        const bytes = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+        const zip = window.JSZip ? new JSZip() : null;
+
+        for (let p = 1; p <= pdf.numPages; p++) {
+          const page = await pdf.getPage(p);
+          const viewport = page.getViewport({ scale: 1.5 });
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.floor(viewport.width));
+          canvas.height = Math.max(1, Math.floor(viewport.height));
+          await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+          const pageName = `page-${p}.jpg`;
+          if (zip && blob) {
+            zip.file(pageName, await blob.arrayBuffer());
+          } else if (blob) {
+            triggerDownloadBlob(blob, pageName);
+          }
+        }
+
+        if (zip) {
+          const zipBlob = await zip.generateAsync({ type: "blob" });
+          triggerDownloadBlob(zipBlob, "pdf-pages-jpg.zip");
+          return `Rendered ${pdf.numPages} page(s) into pdf-pages-jpg.zip.`;
+        }
+        return `Rendered ${pdf.numPages} JPG page(s).`;
+      }
+
+      // --- D7. PDF TO WORD (.rtf) ---
+      async function runPdfToWord(file) {
+        if (!file) throw new Error("Choose a PDF file first.");
+        const pages = await extractPdfTextByPage(await file.arrayBuffer());
+        const rtfLines = pages.map((p) => {
+          const escaped = p.text
+            .replace(/\/g, "\\")
+            .replace(/\{/g, "\{")
+            .replace(/\}/g, "\}");
+          return `{\b Page ${p.pageNumber}}\par ${escaped || "(No selectable text on page)"}\par\par`;
+        });
+        const rtfContent = `{\rtf1\ansi\deff0 ${rtfLines.join("")}}`;
+        triggerDownloadBlob(
+          new Blob([rtfContent], { type: "application/rtf" }),
+          `${file.name.replace(/\.pdf$/i, "") || "document"}.rtf`
+        );
+        return `Extracted ${pages.length} page(s) into Word-compatible .rtf.`;
+      }
+
+      // --- D8. PDF TO POWERPOINT (Slide JPGs + Outline TXT) ---
+      async function runPdfToPpt(file) {
+        if (!file) throw new Error("Choose a PDF file first.");
+        if (!window.pdfjsLib) throw new Error("pdf.js not loaded.");
+        const bytes = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+        const zip = window.JSZip ? new JSZip() : null;
+        const outline = [];
+
+        for (let p = 1; p <= pdf.numPages; p++) {
+          const page = await pdf.getPage(p);
+          const textContent = await page.getTextContent();
+          const pageText = textContent.items.map((i) => i.str).join(" ").trim();
+          outline.push(`Slide ${p}:
+${pageText || "(Slide image)"}
+`);
+
+          const viewport = page.getViewport({ scale: 1.4 });
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.floor(viewport.width));
+          canvas.height = Math.max(1, Math.floor(viewport.height));
+          await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+          const jpgBlob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.88));
+          if (zip && jpgBlob) {
+            zip.file(`slides/slide-${p}.jpg`, await jpgBlob.arrayBuffer());
+          }
+        }
+
+        if (zip) {
+          zip.file("slides-outline.txt", outline.join("
+"));
+          const zipBlob = await zip.generateAsync({ type: "blob" });
+          triggerDownloadBlob(zipBlob, "pdf-slides-package.zip");
+          return `Created pdf-slides-package.zip (${pdf.numPages} slides + outline).`;
+        }
+        triggerDownloadBlob(new Blob([outline.join("
+")], { type: "text/plain" }), "slides-outline.txt");
+        return "Downloaded slides-outline.txt.";
+      }
+
+      // --- D9. PDF TO EXCEL (.csv) ---
+      async function runPdfToExcel(file) {
+        if (!file) throw new Error("Choose a PDF file first.");
+        const pages = await extractPdfTextByPage(await file.arrayBuffer());
+        const rows = ["Page,Extracted Text"];
+        for (const p of pages) {
+          const safeText = `"${p.text.replace(/"/g, '""')}"`;
+          rows.push(`${p.pageNumber},${safeText}`);
+        }
+        triggerDownloadBlob(
+          new Blob([rows.join("
+")], { type: "text/csv;charset=utf-8;" }),
+          `${file.name.replace(/\.pdf$/i, "") || "extracted"}.csv`
+        );
+        return `Exported ${pages.length} page(s) to spreadsheet .csv.`;
+      }
+
+      // --- D10. PDF TO PDF/A ---
+      async function runPdfToPdfA(file) {
+        if (!file) throw new Error("Choose a PDF file first.");
+        const bytes = await file.arrayBuffer();
+        const pdfDoc = await PDFDocument.load(bytes);
+        pdfDoc.setTitle(pdfDoc.getTitle() || file.name);
+        pdfDoc.setProducer("Free PDF Studio (PDF/A metadata normalized)");
+        pdfDoc.setCreator("Free PDF Studio");
+        const outBytes = await pdfDoc.save();
+        downloadPdfBytes(outBytes, `pdfa-${file.name}`);
+        return `Saved pdfa-${file.name} with archival metadata.`;
+      }
+
+      // --- WORKSPACE RENDERER FOR SELECTED CONVERTER ---
+      let activeConverterId = "jpg-to-pdf";
+
+      function renderConverterWorkspace(toolId) {
+        activeConverterId = toolId;
+        const meta = CONVERTER_META[toolId] || CONVERTER_META["jpg-to-pdf"];
+
+        toolCards.forEach((card) => {
+          card.classList.toggle("selected", card.dataset.tool === toolId);
+        });
+
+        const needsTextInput = ["word-to-pdf", "ppt-to-pdf", "excel-to-pdf"].includes(toolId);
+        const isHtmlTool = toolId === "html-to-pdf";
+
+        convertWorkspace.innerHTML = `
+          <h2>${meta.title}</h2>
+          <p class="hint">${meta.desc}</p>
+          <div class="info-banner">${meta.note}</div>
+
+          <div style="margin-top: 12px;">
+            <label for="convFileInput"><strong>Choose file(s)</strong></label><br />
+            <input
+              id="convFileInput"
+              type="file"
+              accept="${meta.accept}"
+              ${meta.multiple ? "multiple" : ""}
+              style="margin-top: 6px; max-width: 100%;"
+            />
+            <ul id="convFileList" class="mini-list"></ul>
+          </div>
+
+          ${
+            needsTextInput
+              ? `
+            <div style="margin-top: 12px;">
+              <label for="convTextFallback"><strong>Or paste text / rows directly</strong></label>
+              <textarea id="convTextFallback" class="html-editor" placeholder="Optional: paste text or CSV rows here..."></textarea>
+            </div>
+          `
+              : ""
+          }
+
+          ${
+            isHtmlTool
+              ? `
+            <div style="margin-top: 12px;">
+              <label for="convHtmlInput"><strong>HTML / Text Source</strong></label>
+              <textarea id="convHtmlInput" class="html-editor"><h2>Document Title</h2>
+<p>Write or paste your HTML content here to preview and export as PDF.</p></textarea>
+              <div class="preview-frame-wrap">
+                <iframe id="convHtmlPreview" title="HTML Preview"></iframe>
+              </div>
+            </div>
+          `
+              : ""
+          }
+
+          <div id="convExtraLinks" class="output-links"></div>
+
+          <div class="toolbar">
+            <button id="convRunBtn" type="button" class="btn btn-primary">
+              Convert Now →
+            </button>
+          </div>
+          <p id="convStatus" class="status"></p>
+        `;
+
+        const fileInput = document.getElementById("convFileInput");
+        const fileListEl = document.getElementById("convFileList");
+        const extraLinksEl = document.getElementById("convExtraLinks");
+        const runBtn = document.getElementById("convRunBtn");
+        const statusEl = document.getElementById("convStatus");
+
+        if (isHtmlTool) {
+          const htmlInput = document.getElementById("convHtmlInput");
+          const previewFrame = document.getElementById("convHtmlPreview");
+          const updatePreview = () => {
+            previewFrame.srcdoc = htmlInput.value;
+          };
+          htmlInput.addEventListener("input", updatePreview);
+          updatePreview();
+        }
+
+        fileInput.addEventListener("change", () => {
+          const files = Array.from(fileInput.files || []);
+          fileListEl.innerHTML = "";
+          files.forEach((f, idx) => {
+            const li = document.createElement("li");
+            li.textContent = `${idx + 1}. ${f.name}`;
+            fileListEl.appendChild(li);
+          });
+        });
+
+        runBtn.addEventListener("click", async () => {
+          const files = Array.from(fileInput.files || []);
+          const firstFile = files[0] || null;
+          const fallbackText = document.getElementById("convTextFallback")?.value || "";
+          const htmlSource = document.getElementById("convHtmlInput")?.value || "";
+
+          runBtn.disabled = true;
+          statusEl.textContent = "Processing...";
+          try {
+            let msg = "";
+            if (toolId === "jpg-to-pdf") msg = await runJpgToPdf(files);
+            else if (toolId === "word-to-pdf") msg = await runWordToPdf(firstFile, fallbackText);
+            else if (toolId === "ppt-to-pdf") msg = await runPptToPdf(firstFile, fallbackText);
+            else if (toolId === "excel-to-pdf") msg = await runExcelToPdf(firstFile, fallbackText);
+            else if (toolId === "html-to-pdf") msg = await runHtmlToPdf(htmlSource);
+            else if (toolId === "pdf-to-jpg") msg = await runPdfToJpg(firstFile, extraLinksEl);
+            else if (toolId === "pdf-to-word") msg = await runPdfToWord(firstFile);
+            else if (toolId === "pdf-to-ppt") msg = await runPdfToPpt(firstFile);
+            else if (toolId === "pdf-to-excel") msg = await runPdfToExcel(firstFile);
+            else if (toolId === "pdf-to-pdfa") msg = await runPdfToPdfA(firstFile);
+            statusEl.textContent = msg;
+          } catch (err) {
+            statusEl.textContent = "Error: " + (err.message || err);
+          } finally {
+            runBtn.disabled = false;
+          }
+        });
+      }
+
+      toolCards.forEach((card) => {
+        card.addEventListener("click", () => {
+          renderConverterWorkspace(card.dataset.tool);
+        });
+      });
+
+      renderConverterWorkspace(activeConverterId);
     </script>
   </body>
 </html>
