@@ -17,6 +17,7 @@
         --accent-hover: #be123c;
         --accent-text: #ffffff;
         --soft: #f9fafb;
+        --drag-ring: #2563eb;
       }
       * {
         box-sizing: border-box;
@@ -83,6 +84,7 @@
         font-size: 0.88rem;
         font-weight: 600;
         cursor: pointer;
+        user-select: none;
       }
       .btn:hover:not(:disabled) {
         background: var(--soft);
@@ -116,6 +118,7 @@
         grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
         gap: 12px;
         margin-top: 14px;
+        position: relative;
       }
       .pdf-card {
         background: var(--soft);
@@ -126,6 +129,17 @@
         flex-direction: column;
         justify-content: space-between;
         gap: 8px;
+        transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+      }
+      .pdf-card.dragging {
+        opacity: 0.55;
+        border-color: var(--drag-ring);
+        box-shadow: 0 8px 20px rgba(37, 99, 235, 0.18);
+        transform: scale(0.98);
+      }
+      .pdf-card.drag-over {
+        border: 2px dashed var(--drag-ring);
+        background: #eff6ff;
       }
       .pdf-card-top {
         display: flex;
@@ -145,6 +159,29 @@
         font-size: 0.75rem;
         color: var(--muted);
       }
+      .drag-handle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        width: 100%;
+        padding: 6px 8px;
+        border-radius: 8px;
+        background: #ffffff;
+        border: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 0.78rem;
+        font-weight: 600;
+        cursor: grab;
+        touch-action: none;
+        user-select: none;
+      }
+      .drag-handle:active {
+        cursor: grabbing;
+        background: #eff6ff;
+        border-color: var(--drag-ring);
+        color: var(--drag-ring);
+      }
       .thumb-box {
         background: #ffffff;
         border: 1px solid var(--border);
@@ -155,11 +192,15 @@
         justify-content: center;
         overflow: hidden;
       }
+      .thumb-box img,
       .thumb-box canvas {
         max-width: 100%;
         max-height: 100%;
         object-fit: contain;
         display: block;
+        pointer-events: none;
+        user-select: none;
+        -webkit-user-drag: none;
       }
       .thumb-placeholder {
         font-size: 0.78rem;
@@ -176,8 +217,35 @@
       }
       .card-actions {
         display: flex;
-        flex-wrap: wrap;
-        gap: 5px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .floating-drag-ghost {
+        position: fixed;
+        z-index: 9999;
+        pointer-events: none;
+        width: 160px;
+        background: #ffffff;
+        border: 2px solid var(--drag-ring);
+        border-radius: 12px;
+        padding: 8px;
+        box-shadow: 0 14px 30px rgba(15, 23, 42, 0.24);
+        opacity: 0.94;
+        transform: translate(-50%, -50%) rotate(2deg);
+      }
+      .floating-drag-ghost .ghost-title {
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: var(--text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .floating-drag-ghost .ghost-sub {
+        font-size: 0.7rem;
+        color: var(--drag-ring);
+        margin-top: 2px;
       }
       input[type="text"],
       select {
@@ -220,7 +288,7 @@
     <header>
       <h1>Free PDF Studio</h1>
       <p class="subtitle">
-        Preview thumbnails, reorder files, and merge PDFs locally in your browser.
+        Drag PDF cards to reorder, preview thumbnails, and merge PDFs locally in your browser.
       </p>
     </header>
 
@@ -229,7 +297,7 @@
       <section class="tool-section" id="merge-tool">
         <h2>1. Merge PDFs</h2>
         <p class="hint">
-          Add PDFs, preview page 1, and use <strong>Up</strong> / <strong>Down</strong> or <strong>A–Z</strong> to set the exact merge order.
+          Drag any PDF card by its <strong>⋮⋮ Drag</strong> handle (works on both touch/mobile and desktop) to change the merge order.
         </p>
 
         <input
@@ -303,7 +371,7 @@
         setTimeout(() => URL.revokeObjectURL(url), 1500);
       }
 
-      // --- MERGE PDF WITH THUMBNAILS & REORDERING ---
+      // --- MERGE PDF WITH TOUCH + MOUSE DRAG-AND-DROP REORDERING ---
       const mergeInput = document.getElementById("mergeInput");
       const addFilesBtn = document.getElementById("addFilesBtn");
       const sortAscBtn = document.getElementById("sortAscBtn");
@@ -316,6 +384,123 @@
       // Each item: { id, file, bytes, pageCount, thumbUrl }
       let items = [];
       let idCounter = 1;
+
+      // Pointer drag state (supports mobile touch + desktop mouse/trackpad)
+      let dragState = null;
+
+      function moveItem(fromIndex, toIndex) {
+        if (
+          fromIndex === toIndex ||
+          fromIndex < 0 ||
+          toIndex < 0 ||
+          fromIndex >= items.length ||
+          toIndex >= items.length
+        ) {
+          return false;
+        }
+        const [moved] = items.splice(fromIndex, 1);
+        items.splice(toIndex, 0, moved);
+        return true;
+      }
+
+      function clearDragOverHighlights() {
+        mergeCards.querySelectorAll(".pdf-card.drag-over").forEach((el) => {
+          el.classList.remove("drag-over");
+        });
+      }
+
+      function cleanupDragGhost() {
+        if (dragState && dragState.ghostEl) {
+          dragState.ghostEl.remove();
+        }
+        if (dragState && dragState.sourceCardEl) {
+          dragState.sourceCardEl.classList.remove("dragging");
+        }
+        clearDragOverHighlights();
+        document.body.style.overflow = "";
+        dragState = null;
+      }
+
+      function updateGhostPosition(clientX, clientY) {
+        if (!dragState || !dragState.ghostEl) return;
+        dragState.ghostEl.style.left = `${clientX}px`;
+        dragState.ghostEl.style.top = `${clientY}px`;
+      }
+
+      function findTargetCardIndex(clientX, clientY) {
+        const cards = Array.from(mergeCards.querySelectorAll(".pdf-card"));
+        for (let i = 0; i < cards.length; i++) {
+          const rect = cards[i].getBoundingClientRect();
+          if (
+            clientX >= rect.left &&
+            clientX <= rect.right &&
+            clientY >= rect.top &&
+            clientY <= rect.bottom
+          ) {
+            return i;
+          }
+        }
+        return -1;
+      }
+
+      function startPointerDrag(e, startIndex, sourceCardEl) {
+        if (items.length < 2) return;
+        if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") {
+          return;
+        }
+        e.preventDefault();
+
+        const item = items[startIndex];
+        const ghostEl = document.createElement("div");
+        ghostEl.className = "floating-drag-ghost";
+        ghostEl.innerHTML = `
+          <div class="ghost-title">#${startIndex + 1} ${item.file.name}</div>
+          <div class="ghost-sub">Drop onto another card to reorder</div>
+        `;
+        document.body.appendChild(ghostEl);
+        sourceCardEl.classList.add("dragging");
+        document.body.style.overflow = "hidden";
+
+        dragState = {
+          fromIndex: startIndex,
+          hoverIndex: startIndex,
+          ghostEl,
+          sourceCardEl,
+        };
+        updateGhostPosition(e.clientX, e.clientY);
+      }
+
+      document.addEventListener("pointermove", (e) => {
+        if (!dragState) return;
+        e.preventDefault();
+        updateGhostPosition(e.clientX, e.clientY);
+
+        const targetIdx = findTargetCardIndex(e.clientX, e.clientY);
+        clearDragOverHighlights();
+        if (targetIdx !== -1 && targetIdx !== dragState.fromIndex) {
+          const cards = mergeCards.querySelectorAll(".pdf-card");
+          if (cards[targetIdx]) {
+            cards[targetIdx].classList.add("drag-over");
+          }
+          dragState.hoverIndex = targetIdx;
+        } else {
+          dragState.hoverIndex = -1;
+        }
+      });
+
+      function finishPointerDrag() {
+        if (!dragState) return;
+        const { fromIndex, hoverIndex } = dragState;
+        cleanupDragGhost();
+        if (hoverIndex !== -1 && hoverIndex !== fromIndex) {
+          if (moveItem(fromIndex, hoverIndex)) {
+            renderCards();
+          }
+        }
+      }
+
+      document.addEventListener("pointerup", finishPointerDrag);
+      document.addEventListener("pointercancel", cleanupDragGhost);
 
       async function buildItem(file) {
         const bytes = await file.arrayBuffer();
@@ -357,6 +542,7 @@
         items.forEach((item, index) => {
           const card = document.createElement("div");
           card.className = "pdf-card";
+          card.dataset.index = String(index);
 
           const top = document.createElement("div");
           top.className = "pdf-card-top";
@@ -365,15 +551,21 @@
             <span class="page-count">${item.pageCount} ${item.pageCount === 1 ? "page" : "pages"}</span>
           `;
 
+          const dragHandle = document.createElement("div");
+          dragHandle.className = "drag-handle";
+          dragHandle.textContent = "⋮⋮ Drag to move";
+          dragHandle.title = "Drag this card to change order";
+          dragHandle.addEventListener("pointerdown", (e) => {
+            startPointerDrag(e, index, card);
+          });
+
           const thumbBox = document.createElement("div");
           thumbBox.className = "thumb-box";
           if (item.thumbUrl) {
             const img = document.createElement("img");
             img.src = item.thumbUrl;
             img.alt = item.file.name;
-            img.style.maxWidth = "100%";
-            img.style.maxHeight = "100%";
-            img.style.objectFit = "contain";
+            img.draggable = false;
             thumbBox.appendChild(img);
           } else {
             thumbBox.innerHTML = `<div class="thumb-placeholder">PDF Preview</div>`;
@@ -386,30 +578,10 @@
           const actions = document.createElement("div");
           actions.className = "card-actions";
 
-          const upBtn = document.createElement("button");
-          upBtn.type = "button";
-          upBtn.className = "btn btn-sm";
-          upBtn.textContent = "↑ Up";
-          upBtn.disabled = index === 0;
-          upBtn.addEventListener("click", () => {
-            [items[index - 1], items[index]] = [items[index], items[index - 1]];
-            renderCards();
-          });
-
-          const downBtn = document.createElement("button");
-          downBtn.type = "button";
-          downBtn.className = "btn btn-sm";
-          downBtn.textContent = "↓ Down";
-          downBtn.disabled = index === items.length - 1;
-          downBtn.addEventListener("click", () => {
-            [items[index], items[index + 1]] = [items[index + 1], items[index]];
-            renderCards();
-          });
-
           const removeBtn = document.createElement("button");
           removeBtn.type = "button";
           removeBtn.className = "btn btn-sm btn-danger";
-          removeBtn.textContent = "✕";
+          removeBtn.textContent = "✕ Remove";
           removeBtn.title = "Remove file";
           removeBtn.addEventListener("click", () => {
             items.splice(index, 1);
@@ -417,8 +589,8 @@
             updateControls();
           });
 
-          actions.append(upBtn, downBtn, removeBtn);
-          card.append(top, thumbBox, nameEl, actions);
+          actions.append(removeBtn);
+          card.append(top, dragHandle, thumbBox, nameEl, actions);
           mergeCards.appendChild(card);
         });
 
