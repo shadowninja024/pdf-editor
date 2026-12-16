@@ -23,21 +23,22 @@
       </div>
     </nav>
 
-    <main class="container" style="padding-bottom: 70px;">
+    <main class="container" style="padding-bottom: 75px;">
       <div class="panel">
         <h1>Online PDF Editor</h1>
         <p class="hint">
-          Edit PDF files in your browser: add text, links, form fields, images, signatures, shapes, annotations, or whiteout, and manage pages.
+          Tap existing PDF text to auto-detect font &amp; edit in place, tap existing images to move/replace/remove, or add text, links, forms, signatures, shapes, annotations, and whiteout.
         </p>
 
         <input id="editorPdfInput" class="hidden-input" type="file" accept="application/pdf" />
         <input id="editorImgInput" class="hidden-input" type="file" accept="image/*" />
+        <input id="replaceImgInput" class="hidden-input" type="file" accept="image/*" />
 
         <div class="editor-shell">
           <div class="editor-topbar">
             <div>
               <div id="editorFileTitle" class="editor-file-meta">No PDF loaded yet</div>
-              <div id="editorFileSub" class="editor-file-sub">Choose a PDF to start editing on canvas</div>
+              <div id="editorFileSub" class="editor-file-sub">Tap + Open PDF to start editing on touch or mouse</div>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button id="openPdfBtn" type="button" class="btn btn-sm btn-primary">+ Open PDF</button>
@@ -51,7 +52,7 @@
               <span class="sejda-tool-badge">↖</span><span>Select / Move</span>
             </button>
             <button type="button" class="sejda-tool-btn" data-tool="text">
-              <span class="sejda-tool-badge">T</span><span>Text</span>
+              <span class="sejda-tool-badge">T</span><span>Text &amp; Edit PDF Text</span>
             </button>
             <button type="button" class="sejda-tool-btn" data-tool="link">
               <span class="sejda-tool-badge">🔗</span><span>Links</span>
@@ -86,11 +87,19 @@
           <div id="sejdaStylebar" class="sejda-stylebar">
             <label id="optTextWrap">
               Text:
-              <input id="toolTextInput" type="text" value="Sample Text" style="width:155px;" />
+              <input id="toolTextInput" type="text" value="Sample Text" style="width:150px;" />
+            </label>
+            <label id="optFontFamilyWrap">
+              Font:
+              <select id="toolFontFamily">
+                <option value="sans">Sans (Helvetica)</option>
+                <option value="serif">Serif (Times)</option>
+                <option value="mono">Mono (Courier)</option>
+              </select>
             </label>
             <label id="optLinkWrap" style="display:none;">
               URL:
-              <input id="toolLinkInput" type="text" value="https://example.com" style="width:170px;" />
+              <input id="toolLinkInput" type="text" value="https://example.com" style="width:165px;" />
             </label>
             <label id="optFormWrap" style="display:none;">
               Type:
@@ -98,7 +107,7 @@
                 <option value="text">Text Field</option>
                 <option value="checkbox">Checkbox</option>
               </select>
-              <input id="toolFormValue" type="text" placeholder="Default text / label" style="width:120px;" />
+              <input id="toolFormValue" type="text" placeholder="Default text / label" style="width:115px;" />
             </label>
             <label id="optShapeWrap" style="display:none;">
               Shape:
@@ -110,19 +119,19 @@
             </label>
             <label id="optFontSizeWrap">
               Size:
-              <input id="toolFontSize" type="number" min="8" max="72" value="16" style="width:62px;" />
+              <input id="toolFontSize" type="number" min="8" max="72" value="16" style="width:60px;" />
             </label>
             <label id="optColorWrap">
               Color:
               <input id="toolColor" type="color" value="#0f172a" />
             </label>
             <button id="openSignPadBtn" type="button" class="btn btn-sm">Draw Signature</button>
-            <span id="activeToolHint" style="margin-left:auto; color:var(--muted); font-size:0.76rem;">
+            <span id="activeToolHint" style="margin-left:auto; color:var(--muted); font-size:0.75rem;">
               Active: Select / Move
             </span>
           </div>
 
-          <!-- Find Bar (toggled by Find tool) -->
+          <!-- Find Bar -->
           <div id="findBar" class="sejda-stylebar" style="display:none; background:#fffbeb;">
             <label>
               Find text:
@@ -198,10 +207,15 @@
     <script>
       (function () {
         "use strict";
+        if (window.pdfjsLib) {
+          pdfjsLib.GlobalWorkerOptions.workerSrc =
+            "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        }
         const { getPdfLib, downloadPdfBytes, sanitizeAscii } = window.PdfStudio;
 
         const pdfInput = document.getElementById("editorPdfInput");
         const imgInput = document.getElementById("editorImgInput");
+        const replaceImgInput = document.getElementById("replaceImgInput");
         const openPdfBtn = document.getElementById("openPdfBtn");
         const clearEditsBtn = document.getElementById("clearEditsBtn");
         const applyChangesBtn = document.getElementById("applyChangesBtn");
@@ -222,6 +236,7 @@
         const overlayLayer = document.getElementById("pdfOverlayLayer");
 
         const toolTextInput = document.getElementById("toolTextInput");
+        const toolFontFamily = document.getElementById("toolFontFamily");
         const toolLinkInput = document.getElementById("toolLinkInput");
         const toolFormType = document.getElementById("toolFormType");
         const toolFormValue = document.getElementById("toolFormValue");
@@ -238,7 +253,6 @@
         const findRunBtn = document.getElementById("findRunBtn");
         const findResultText = document.getElementById("findResultText");
 
-        // Signature modal elements
         const sigModal = document.getElementById("sigModal");
         const sigPadCanvas = document.getElementById("sigPadCanvas");
         const openSignPadBtn = document.getElementById("openSignPadBtn");
@@ -254,15 +268,15 @@
         let totalPages = 0;
         let currentPage = 1;
 
-        // pageRotations[pageNum] = 0 | 90 | 180 | 270
         let pageRotations = {};
-        // extraBlankPages: set of page numbers inserted as blank pages
         let blankPages = new Set();
-        // pageItems[pageNum] = array of edit objects
         let pageItems = {};
-        // undoStack: array of snapshots { pageNum, items }
+        let pageNativeTexts = {};
+        let pageNativeImages = {};
         let undoStack = [];
         let selectedItemId = null;
+        let selectedNativeImgId = null;
+        let replacingNativeImg = null;
         let signatureDataUrl = null;
         let uploadedImageDataUrl = null;
 
@@ -277,9 +291,19 @@
           };
         }
 
+        function mapPdfFontToFamily(pdfFontName, stylesMap) {
+          const st = stylesMap && stylesMap[pdfFontName] ? stylesMap[pdfFontName] : {};
+          const raw = ((pdfFontName || "") + " " + (st.fontFamily || "")).toLowerCase();
+          if (raw.includes("courier") || raw.includes("mono") || raw.includes("code")) return "mono";
+          if (raw.includes("times") || raw.includes("serif")) return "serif";
+          return "sans";
+        }
+
         function ensurePageStore(p) {
           if (!pageItems[p]) pageItems[p] = [];
           if (!pageRotations[p]) pageRotations[p] = 0;
+          if (!pageNativeTexts[p]) pageNativeTexts[p] = [];
+          if (!pageNativeImages[p]) pageNativeImages[p] = [];
         }
 
         function pushUndo(p) {
@@ -288,7 +312,7 @@
             pageNum: p,
             items: JSON.parse(JSON.stringify(pageItems[p])),
           });
-          if (undoStack.length > 40) undoStack.shift();
+          if (undoStack.length > 50) undoStack.shift();
         }
 
         function setActiveTool(tool) {
@@ -326,10 +350,12 @@
 
           overlayLayer.classList.toggle("drawing-mode", tool === "annotate");
           overlayLayer.classList.toggle("placing-mode", tool !== "select" && tool !== "annotate");
+          overlayLayer.classList.toggle("text-inspect-mode", tool === "text" || tool === "select");
+          sheetContainer.classList.toggle("interactive-lock", tool !== "select");
 
           const labels = {
-            select: "Select / Move",
-            text: "Text (tap page to place)",
+            select: "Select / Move (tap text or image)",
+            text: "Text & Edit PDF Text (tap existing text or blank area)",
             link: "Links (tap page to place)",
             form: "Forms (tap page to place)",
             image: "Images (tap page to place)",
@@ -339,6 +365,7 @@
             whiteout: "Whiteout (tap page to cover)",
           };
           activeToolHint.textContent = "Active: " + (labels[tool] || tool);
+          renderOverlayItems();
         }
 
         document.querySelectorAll(".sejda-tool-btn").forEach((btn) => {
@@ -356,7 +383,39 @@
           const reader = new FileReader();
           reader.onload = () => {
             uploadedImageDataUrl = reader.result;
-            statusEl.textContent = "Image '" + f.name + "' ready. Tap the PDF page to place it.";
+            statusEl.textContent = "Image '" + f.name + "' ready. Tap on the PDF page to place it.";
+          };
+          reader.readAsDataURL(f);
+        });
+
+        replaceImgInput.addEventListener("change", () => {
+          const f = replaceImgInput.files && replaceImgInput.files[0];
+          if (!f || !replacingNativeImg) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            const target = replacingNativeImg;
+            replacingNativeImg = null;
+            pushUndo(currentPage);
+            // Cover old image with whiteout & place replacement image in its spot
+            pageItems[currentPage].push({
+              id: "wo_rep_" + Date.now(),
+              type: "whiteout",
+              x: target.x,
+              y: target.y,
+              width: target.w,
+              height: target.h,
+            });
+            pageItems[currentPage].push({
+              id: "img_rep_" + Date.now(),
+              type: "image",
+              x: target.x,
+              y: target.y,
+              src: reader.result,
+              width: target.w,
+            });
+            target.replaced = true;
+            renderOverlayItems();
+            statusEl.textContent = "Replaced PDF image with '" + f.name + "'.";
           };
           reader.readAsDataURL(f);
         });
@@ -365,7 +424,7 @@
           const f = pdfInput.files && pdfInput.files[0];
           if (!f) return;
           pdfFileName = f.name;
-          statusEl.textContent = "Loading PDF...";
+          statusEl.textContent = "Loading PDF and detecting text & images...";
           try {
             pdfOriginalBytes = await f.arrayBuffer();
             if (!window.pdfjsLib) throw new Error("pdf.js not loaded.");
@@ -375,15 +434,19 @@
             pageRotations = {};
             blankPages = new Set();
             pageItems = {};
+            pageNativeTexts = {};
+            pageNativeImages = {};
             undoStack = [];
             selectedItemId = null;
+            selectedNativeImgId = null;
 
             fileTitleEl.textContent = pdfFileName;
             fileSubEl.textContent = totalPages + " page(s) loaded";
             sheetContainer.style.display = "block";
             updateActionStates();
             await renderCurrentPage();
-            statusEl.textContent = "Ready. Choose any tool above and click on the page.";
+            statusEl.textContent =
+              "Loaded! Tap existing text to auto-detect font & edit, or tap images to select/move/replace/remove.";
           } catch (err) {
             statusEl.textContent = "Error loading PDF: " + (err.message || err);
           }
@@ -402,6 +465,87 @@
           pageIndicatorEl.textContent = ready ? "Page " + currentPage + " / " + totalPages : "Page 0 / 0";
         }
 
+        async function extractNativePageElements(page, viewport) {
+          const nativeTexts = [];
+          const nativeImages = [];
+          const vw = viewport.width;
+          const vh = viewport.height;
+
+          // 1. Extract text items with position, size, and detected font family
+          try {
+            const tc = await page.getTextContent();
+            const stylesMap = tc.styles || {};
+            (tc.items || []).forEach((it, idx) => {
+              if (!it.str || !it.str.trim() || !it.transform) return;
+              const tx = pdfjsLib.Util.transform(viewport.transform, it.transform);
+              const fontHeight = Math.max(8, Math.hypot(tx[2], tx[3]) || Math.abs(tx[0]) || 12);
+              const widthPx = Math.max(18, (it.width || 0) * viewport.scale);
+              const x = Math.max(0, Math.min(vw - 12, tx[4]));
+              const y = Math.max(0, Math.min(vh - fontHeight, tx[5] - fontHeight));
+              const detectedFamily = mapPdfFontToFamily(it.fontName, stylesMap);
+
+              nativeTexts.push({
+                id: "ntxt_" + currentPage + "_" + idx,
+                str: it.str,
+                x,
+                y,
+                w: widthPx,
+                h: fontHeight * 1.15,
+                fontSize: Math.round(fontHeight),
+                fontFamily: detectedFamily,
+                rawFont: it.fontName || "Helvetica",
+                edited: false,
+              });
+            });
+          } catch (_) {}
+
+          // 2. Detect embedded images via operator list transforms
+          try {
+            const ops = await page.getOperatorList();
+            const OPS = window.pdfjsLib.OPS;
+            const stack = [];
+            let ctm = [1, 0, 0, 1, 0, 0];
+            let imgCounter = 0;
+
+            for (let i = 0; i < ops.fnArray.length; i++) {
+              const fn = ops.fnArray[i];
+              const args = ops.argsArray[i];
+              if (fn === OPS.save) {
+                stack.push(ctm.slice());
+              } else if (fn === OPS.restore) {
+                if (stack.length) ctm = stack.pop();
+              } else if (fn === OPS.transform) {
+                ctm = pdfjsLib.Util.transform(ctm, args);
+              } else if (
+                fn === OPS.paintImageXObject ||
+                fn === OPS.paintInlineImageXObject ||
+                fn === OPS.paintImageMaskXObject
+              ) {
+                const m = pdfjsLib.Util.transform(viewport.transform, ctm);
+                const w = Math.max(16, Math.hypot(m[0], m[1]));
+                const h = Math.max(16, Math.hypot(m[2], m[3]));
+                const x = Math.max(0, m[4]);
+                const y = Math.max(0, m[5] - h);
+                if (w < vw * 0.98 && h < vh * 0.98) {
+                  nativeImages.push({
+                    id: "nimg_" + currentPage + "_" + imgCounter++,
+                    x,
+                    y,
+                    w,
+                    h,
+                    dx: 0,
+                    dy: 0,
+                    removed: false,
+                    replaced: false,
+                  });
+                }
+              }
+            }
+          } catch (_) {}
+
+          return { nativeTexts, nativeImages };
+        }
+
         async function renderCurrentPage() {
           if (!totalPages) return;
           ensurePageStore(currentPage);
@@ -418,12 +562,18 @@
             renderCanvas.height = Math.floor(swap ? baseW : baseH);
             ctx.fillStyle = "#ffffff";
             ctx.fillRect(0, 0, renderCanvas.width, renderCanvas.height);
+            pageNativeTexts[currentPage] = [];
+            pageNativeImages[currentPage] = [];
           } else if (pdfDocJs) {
             const page = await pdfDocJs.getPage(currentPage);
             const vp = page.getViewport({ scale: 1.15 * zoomScale, rotation: rot });
             renderCanvas.width = Math.max(1, Math.floor(vp.width));
             renderCanvas.height = Math.max(1, Math.floor(vp.height));
             await page.render({ canvasContext: ctx, viewport: vp }).promise;
+
+            const extracted = await extractNativePageElements(page, vp);
+            pageNativeTexts[currentPage] = extracted.nativeTexts;
+            pageNativeImages[currentPage] = extracted.nativeImages;
           }
 
           overlayLayer.style.width = renderCanvas.width + "px";
@@ -431,11 +581,216 @@
           renderOverlayItems();
         }
 
+        function openInlineTextEditor(anchorX, anchorY, initialText, fontSize, fontFamily, color, onCommit) {
+          const existing = overlayLayer.querySelector(".inline-text-editor");
+          if (existing) existing.remove();
+
+          const input = document.createElement("input");
+          input.type = "text";
+          input.className = "inline-text-editor";
+          input.value = initialText;
+          input.style.left = Math.max(4, Math.min(overlayLayer.clientWidth - 160, anchorX)) + "px";
+          input.style.top = Math.max(4, Math.min(overlayLayer.clientHeight - 40, anchorY)) + "px";
+          input.style.fontSize = Math.max(12, Math.min(28, fontSize || 15)) + "px";
+          input.style.color = color || "#0f172a";
+
+          let committed = false;
+          function commitNow() {
+            if (committed) return;
+            committed = true;
+            const val = input.value;
+            input.remove();
+            onCommit(val);
+          }
+
+          input.addEventListener("keydown", (ev) => {
+            if (ev.key === "Enter") {
+              ev.preventDefault();
+              commitNow();
+            } else if (ev.key === "Escape") {
+              committed = true;
+              input.remove();
+            }
+          });
+          input.addEventListener("blur", commitNow);
+
+          overlayLayer.appendChild(input);
+          setTimeout(() => {
+            input.focus();
+            input.select();
+          }, 20);
+        }
+
         function renderOverlayItems() {
           overlayLayer.innerHTML = "";
           ensurePageStore(currentPage);
-          const list = pageItems[currentPage];
 
+          // 1. Render clickable existing PDF text spans (auto-detects font size & font family on tap)
+          const nTexts = pageNativeTexts[currentPage] || [];
+          nTexts.forEach((nt) => {
+            if (nt.edited) return;
+            const span = document.createElement("div");
+            span.className = "pdf-native-text";
+            span.style.left = nt.x + "px";
+            span.style.top = nt.y + "px";
+            span.style.width = Math.max(24, nt.w) + "px";
+            span.style.height = Math.max(14, nt.h) + "px";
+            span.title = "Tap to edit (" + nt.fontFamily + ", " + nt.fontSize + "px)";
+
+            const triggerNativeEdit = (ev) => {
+              if (currentTool !== "text" && currentTool !== "select") return;
+              ev.stopPropagation();
+              ev.preventDefault();
+
+              // Auto-assign detected font size & font family
+              toolFontSize.value = String(nt.fontSize);
+              toolFontFamily.value = nt.fontFamily;
+              toolTextInput.value = nt.str;
+              span.classList.add("active-edit");
+
+              statusEl.textContent =
+                "Detected font: " + nt.fontFamily + " (" + nt.fontSize + "px). Edit text and tap Enter or outside.";
+
+              openInlineTextEditor(
+                nt.x,
+                nt.y,
+                nt.str,
+                nt.fontSize,
+                nt.fontFamily,
+                toolColor.value || "#0f172a",
+                (newText) => {
+                  span.classList.remove("active-edit");
+                  if (newText === nt.str) return;
+                  pushUndo(currentPage);
+                  nt.edited = true;
+                  // Cover original text cleanly with whiteout & draw new edited text
+                  pageItems[currentPage].push({
+                    id: "wo_txt_" + Date.now(),
+                    type: "whiteout",
+                    x: Math.max(0, nt.x - 1),
+                    y: Math.max(0, nt.y - 1),
+                    width: Math.max(30, nt.w + 8),
+                    height: Math.max(16, nt.h + 2),
+                  });
+                  if (newText.trim().length > 0) {
+                    pageItems[currentPage].push({
+                      id: "ed_txt_" + Date.now(),
+                      type: "text",
+                      x: nt.x,
+                      y: nt.y,
+                      text: newText,
+                      fontSize: nt.fontSize,
+                      fontFamily: nt.fontFamily,
+                      color: toolColor.value || "#0f172a",
+                    });
+                  }
+                  renderOverlayItems();
+                }
+              );
+            };
+
+            span.addEventListener("pointerdown", triggerNativeEdit);
+            overlayLayer.appendChild(span);
+          });
+
+          // 2. Render detected existing PDF images (Select, Move, Replace/Change, Remove)
+          const nImages = pageNativeImages[currentPage] || [];
+          nImages.forEach((ni) => {
+            if (ni.removed || ni.replaced) return;
+            const box = document.createElement("div");
+            box.className = "pdf-native-image" + (ni.id === selectedNativeImgId ? " selected" : "");
+            box.style.left = ni.x + ni.dx + "px";
+            box.style.top = ni.y + ni.dy + "px";
+            box.style.width = ni.w + "px";
+            box.style.height = ni.h + "px";
+
+            const bar = document.createElement("div");
+            bar.className = "native-img-bar";
+
+            const changeBtn = document.createElement("button");
+            changeBtn.type = "button";
+            changeBtn.className = "native-img-btn";
+            changeBtn.textContent = "Change";
+            changeBtn.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+            changeBtn.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              replacingNativeImg = {
+                x: ni.x + ni.dx,
+                y: ni.y + ni.dy,
+                w: ni.w,
+                h: ni.h,
+                replaced: false,
+              };
+              // mark ni via closure flag
+              replacingNativeImg.onDone = () => {
+                ni.replaced = true;
+              };
+              replaceImgInput.value = "";
+              replaceImgInput.click();
+            });
+
+            const removeBtn = document.createElement("button");
+            removeBtn.type = "button";
+            removeBtn.className = "native-img-btn danger";
+            removeBtn.textContent = "Remove";
+            removeBtn.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+            removeBtn.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              pushUndo(currentPage);
+              pageItems[currentPage].push({
+                id: "wo_img_" + Date.now(),
+                type: "whiteout",
+                x: ni.x + ni.dx,
+                y: ni.y + ni.dy,
+                width: ni.w,
+                height: ni.h,
+              });
+              ni.removed = true;
+              selectedNativeImgId = null;
+              renderOverlayItems();
+              statusEl.textContent = "Removed PDF image.";
+            });
+
+            bar.append(changeBtn, removeBtn);
+            box.appendChild(bar);
+
+            // Drag to move existing PDF image (whiteout old spot + place image at new spot on commit)
+            box.addEventListener("pointerdown", (ev) => {
+              if (ev.target.closest(".native-img-bar")) return;
+              ev.stopPropagation();
+              selectedNativeImgId = ni.id;
+              selectedItemId = null;
+              renderOverlayItems();
+
+              const startX = ev.clientX;
+              const startY = ev.clientY;
+              const origDx = ni.dx;
+              const origDy = ni.dy;
+              let moved = false;
+
+              function onMove(mEv) {
+                moved = true;
+                ni.dx = origDx + (mEv.clientX - startX);
+                ni.dy = origDy + (mEv.clientY - startY);
+                box.style.left = ni.x + ni.dx + "px";
+                box.style.top = ni.y + ni.dy + "px";
+              }
+              function onUp() {
+                window.removeEventListener("pointermove", onMove);
+                window.removeEventListener("pointerup", onUp);
+                if (moved) {
+                  statusEl.textContent = "Moved image box. Tap Apply changes > to save into PDF.";
+                }
+              }
+              window.addEventListener("pointermove", onMove);
+              window.addEventListener("pointerup", onUp);
+            });
+
+            overlayLayer.appendChild(box);
+          });
+
+          // 3. Render user-added / edited items
+          const list = pageItems[currentPage];
           list.forEach((item) => {
             const el = document.createElement("div");
             el.className = "doc-item" + (item.id === selectedItemId ? " selected" : "");
@@ -446,14 +801,23 @@
               el.style.fontSize = item.fontSize + "px";
               el.style.fontWeight = "700";
               el.style.color = item.color;
-              el.style.background = "rgba(255,255,255,0.65)";
-              el.style.padding = "2px 6px";
+              el.style.background = "rgba(255,255,255,0.85)";
+              el.style.padding = "1px 4px";
               el.textContent = item.text;
+
+              el.addEventListener("dblclick", (ev) => {
+                ev.stopPropagation();
+                openInlineTextEditor(item.x, item.y, item.text, item.fontSize, item.fontFamily, item.color, (v) => {
+                  pushUndo(currentPage);
+                  item.text = v;
+                  renderOverlayItems();
+                });
+              });
             } else if (item.type === "link") {
               el.style.fontSize = item.fontSize + "px";
               el.style.color = "#2563eb";
               el.style.textDecoration = "underline";
-              el.style.background = "rgba(239,246,255,0.8)";
+              el.style.background = "rgba(239,246,255,0.85)";
               el.style.padding = "2px 6px";
               el.textContent = "🔗 " + item.url;
             } else if (item.type === "form") {
@@ -490,7 +854,7 @@
               el.style.width = (item.width || 140) + "px";
               el.style.height = (item.height || 28) + "px";
               el.style.background = "#ffffff";
-              el.style.border = "1px solid #e2e8f0";
+              el.style.border = "1px solid rgba(148,163,184,0.35)";
             } else if (item.type === "stroke") {
               const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
               svg.setAttribute("width", String(item.w));
@@ -510,7 +874,7 @@
             delBtn.type = "button";
             delBtn.className = "doc-item-delete";
             delBtn.textContent = "×";
-            delBtn.title = "Delete item";
+            delBtn.addEventListener("pointerdown", (ev) => ev.stopPropagation());
             delBtn.addEventListener("click", (ev) => {
               ev.stopPropagation();
               pushUndo(currentPage);
@@ -520,11 +884,11 @@
             });
             el.appendChild(delBtn);
 
-            // Dragging an existing item
             el.addEventListener("pointerdown", (ev) => {
               if (ev.target === delBtn) return;
               ev.stopPropagation();
               selectedItemId = item.id;
+              selectedNativeImgId = null;
               renderOverlayItems();
 
               const startX = ev.clientX;
@@ -551,16 +915,18 @@
           });
         }
 
-        // Freehand Annotate drawing
+        // Touch + Mouse pointer interactions on PDF overlay
         let drawStroke = null;
         overlayLayer.addEventListener("pointerdown", (e) => {
           if (!totalPages || e.target !== overlayLayer) return;
+          e.preventDefault();
           const rect = overlayLayer.getBoundingClientRect();
           const x = Math.round(e.clientX - rect.left);
           const y = Math.round(e.clientY - rect.top);
 
           if (currentTool === "select") {
             selectedItemId = null;
+            selectedNativeImgId = null;
             renderOverlayItems();
             return;
           }
@@ -577,11 +943,12 @@
 
           const id = "item_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
           const fontSize = Math.max(8, Math.min(72, Number(toolFontSize.value || 16)));
+          const fontFamily = toolFontFamily.value || "sans";
           const color = toolColor.value || "#0f172a";
 
           if (currentTool === "text") {
             const txt = (toolTextInput.value || "").trim() || "Added Text";
-            pageItems[currentPage].push({ id, type: "text", x, y, text: txt, fontSize, color });
+            pageItems[currentPage].push({ id, type: "text", x, y, text: txt, fontSize, fontFamily, color });
           } else if (currentTool === "link") {
             const url = (toolLinkInput.value || "").trim() || "https://example.com";
             pageItems[currentPage].push({ id, type: "link", x, y, url, fontSize });
@@ -650,6 +1017,7 @@
 
         window.addEventListener("pointermove", (e) => {
           if (!drawStroke) return;
+          e.preventDefault();
           const rect = overlayLayer.getBoundingClientRect();
           const x = Math.max(0, Math.round(e.clientX - rect.left));
           const y = Math.max(0, Math.round(e.clientY - rect.top));
@@ -683,7 +1051,7 @@
           drawStroke = null;
         });
 
-        // Signature Pad Logic
+        // Signature pad
         const sigCtx = sigPadCanvas.getContext("2d");
         let isSigning = false;
         sigCtx.lineWidth = 3;
@@ -698,6 +1066,7 @@
           };
         }
         sigPadCanvas.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
           isSigning = true;
           const pos = getSigPos(e);
           sigCtx.beginPath();
@@ -705,6 +1074,7 @@
         });
         sigPadCanvas.addEventListener("pointermove", (e) => {
           if (!isSigning) return;
+          e.preventDefault();
           const pos = getSigPos(e);
           sigCtx.lineTo(pos.x, pos.y);
           sigCtx.stroke();
@@ -725,7 +1095,7 @@
           statusEl.textContent = "Signature saved. Tap on the page where you want to sign.";
         });
 
-        // Page Operations & Zoom
+        // Page navigation & page edits
         prevPageBtn.addEventListener("click", async () => {
           if (currentPage > 1) {
             currentPage--;
@@ -829,12 +1199,19 @@
           if (!totalPages) return;
           pushUndo(currentPage);
           pageItems[currentPage] = [];
+          (pageNativeTexts[currentPage] || []).forEach((t) => (t.edited = false));
+          (pageNativeImages[currentPage] || []).forEach((im) => {
+            im.removed = false;
+            im.replaced = false;
+            im.dx = 0;
+            im.dy = 0;
+          });
           selectedItemId = null;
+          selectedNativeImgId = null;
           renderOverlayItems();
-          statusEl.textContent = "Cleared overlays on page " + currentPage + ".";
+          statusEl.textContent = "Reset page edits on page " + currentPage + ".";
         });
 
-        // Search text across PDF pages
         findRunBtn.addEventListener("click", async () => {
           const q = (findQueryInput.value || "").trim().toLowerCase();
           if (!q || !pdfDocJs) {
@@ -857,7 +1234,7 @@
           }
         });
 
-        // Apply changes -> bake overlays & rotations into downloadable PDF
+        // Apply changes -> bake edits, moved/replaced/removed images, and edited text into PDF
         applyChangesBtn.addEventListener("click", async () => {
           if (!totalPages) return;
           applyChangesBtn.disabled = true;
@@ -866,7 +1243,15 @@
           try {
             const { PDFDocument, StandardFonts, rgb, degrees } = getPdfLib();
             const outDoc = await PDFDocument.create();
-            const font = await outDoc.embedFont(StandardFonts.HelveticaBold);
+            const fontSans = await outDoc.embedFont(StandardFonts.HelveticaBold);
+            const fontSerif = await outDoc.embedFont(StandardFonts.TimesRomanBold);
+            const fontMono = await outDoc.embedFont(StandardFonts.CourierBold);
+
+            function pickFont(fam) {
+              if (fam === "serif") return fontSerif;
+              if (fam === "mono") return fontMono;
+              return fontSans;
+            }
 
             const srcDoc = pdfOriginalBytes ? await PDFDocument.load(pdfOriginalBytes.slice(0)) : null;
 
@@ -880,13 +1265,45 @@
               }
 
               const rot = pageRotations[p] || 0;
-              if (rot) {
-                page.setRotation(degrees(rot));
-              }
+              if (rot) page.setRotation(degrees(rot));
 
               const { width: pdfW, height: pdfH } = page.getSize();
               const scaleX = pdfW / Math.max(1, renderCanvas.width);
               const scaleY = pdfH / Math.max(1, renderCanvas.height);
+
+              // Also bake moved existing PDF images if moved on canvas
+              const nImgs = pageNativeImages[p] || [];
+              for (const ni of nImgs) {
+                if (!ni.removed && !ni.replaced && (Math.abs(ni.dx) > 2 || Math.abs(ni.dy) > 2)) {
+                  const cropCanvas = document.createElement("canvas");
+                  cropCanvas.width = Math.max(1, Math.round(ni.w));
+                  cropCanvas.height = Math.max(1, Math.round(ni.h));
+                  cropCanvas
+                    .getContext("2d")
+                    .drawImage(renderCanvas, ni.x, ni.y, ni.w, ni.h, 0, 0, cropCanvas.width, cropCanvas.height);
+                  const movedDataUrl = cropCanvas.toDataURL("image/jpeg", 0.92);
+
+                  // Whiteout old spot
+                  page.drawRectangle({
+                    x: ni.x * scaleX,
+                    y: pdfH - (ni.y + ni.h) * scaleY,
+                    width: ni.w * scaleX,
+                    height: ni.h * scaleY,
+                    color: rgb(1, 1, 1),
+                  });
+
+                  // Draw at new spot
+                  const res = await fetch(movedDataUrl);
+                  const bytes = new Uint8Array(await res.arrayBuffer());
+                  const emb = await outDoc.embedJpg(bytes);
+                  page.drawImage(emb, {
+                    x: (ni.x + ni.dx) * scaleX,
+                    y: pdfH - (ni.y + ni.dy + ni.h) * scaleY,
+                    width: ni.w * scaleX,
+                    height: ni.h * scaleY,
+                  });
+                }
+              }
 
               const items = pageItems[p] || [];
               for (const item of items) {
@@ -896,12 +1313,12 @@
                 const pdfColor = rgb(c.r, c.g, c.b);
 
                 if (item.type === "text") {
-                  const sz = Math.max(8, (item.fontSize || 16) * scaleY);
+                  const sz = Math.max(7, (item.fontSize || 16) * scaleY);
                   page.drawText(sanitizeAscii(item.text), {
                     x: px,
                     y: pdfH - pyFromTop - sz,
                     size: sz,
-                    font,
+                    font: pickFont(item.fontFamily),
                     color: pdfColor,
                   });
                 } else if (item.type === "link") {
@@ -910,7 +1327,7 @@
                     x: px,
                     y: pdfH - pyFromTop - sz,
                     size: sz,
-                    font,
+                    font: fontSans,
                     color: rgb(0.14, 0.39, 0.92),
                   });
                 } else if (item.type === "form") {
@@ -931,7 +1348,7 @@
                     x: px + 4,
                     y: pdfH - pyFromTop - 13,
                     size: 10,
-                    font,
+                    font: fontSans,
                     color: rgb(0.06, 0.09, 0.16),
                   });
                 } else if (item.type === "whiteout") {
