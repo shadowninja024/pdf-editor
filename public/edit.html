@@ -860,11 +860,12 @@
           input.type = "text";
           input.className = "inline-text-editor";
           input.value = initialText;
-          input.style.left = Math.max(4, Math.min(overlayLayer.clientWidth - 200, anchorX)) + "px";
-          input.style.top = Math.max(4, Math.min(overlayLayer.clientHeight - 40, anchorY)) + "px";
-          input.style.minWidth = "160px";
+          input.style.left = Math.max(4, Math.min(overlayLayer.clientWidth - 210, anchorX)) + "px";
+          input.style.top = Math.max(4, Math.min(overlayLayer.clientHeight - 44, anchorY)) + "px";
+          input.style.minWidth = "170px";
           input.style.zIndex = "30";
-          input.style.fontSize = Math.max(11, Math.min(26, fontSize || 14)) + "px";
+          input.style.pointerEvents = "auto";
+          input.style.fontSize = Math.max(12, Math.min(24, fontSize || 14)) + "px";
           input.style.fontFamily = stack.fontFamily;
           input.style.fontWeight = stack.fontWeight;
           input.style.fontStyle = stack.fontStyle;
@@ -879,22 +880,26 @@
             onCommit(val);
           }
 
+          input.addEventListener("pointerdown", (ev) => ev.stopPropagation());
           input.addEventListener("keydown", (ev) => {
-            if (ev.key === "Enter") {
+            if (ev.key === "Enter" || ev.keyCode === 13) {
               ev.preventDefault();
+              ev.stopPropagation();
               commitNow();
-            } else if (ev.key === "Escape") {
+            } else if (ev.key === "Escape" || ev.keyCode === 27) {
               committed = true;
               input.remove();
             }
           });
-          input.addEventListener("blur", commitNow);
+          input.addEventListener("blur", () => {
+            setTimeout(commitNow, 50);
+          });
 
           overlayLayer.appendChild(input);
           setTimeout(() => {
             input.focus();
             input.select();
-          }, 20);
+          }, 30);
         }
 
         function renderOverlayItems() {
@@ -924,6 +929,21 @@
               box.title =
                 (existingEdit ? "Edited: " + existingEdit.new_text + " | " : "") +
                 "Backend span (" + sp.family + " " + weightLabel + ", " + sp.size + "pt)";
+
+              if (existingEdit) {
+                const preview = document.createElement("span");
+                preview.textContent = existingEdit.new_text;
+                preview.style.position = "absolute";
+                preview.style.left = "0";
+                preview.style.top = "0";
+                preview.style.background = "#ffffff";
+                preview.style.color = "#0f172a";
+                preview.style.fontSize = Math.max(10, Math.min(22, Math.round(sp.size || 12))) + "px";
+                preview.style.fontWeight = "600";
+                preview.style.padding = "0 2px";
+                preview.style.pointerEvents = "none";
+                box.appendChild(preview);
+              }
 
               box.addEventListener("pointerdown", (ev) => {
                 if (currentTool !== "text" && currentTool !== "select") return;
