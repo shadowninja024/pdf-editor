@@ -40,4 +40,80 @@
       }
       #status {
         margin-top: 12px;
-        font-size: 
+        font-size: 14px;
+        color: #374151;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Free PDF Studio</h1>
+    <p>Merge multiple PDF files directly in your browser. Your files stay on your device.</p>
+
+    <div class="card">
+      <label for="pdfInput"><strong>Select PDF files (2 or more):</strong></label><br /><br />
+      <input id="pdfInput" type="file" accept="application/pdf" multiple />
+      <ul id="fileList"></ul>
+      <button id="mergeBtn" disabled>Merge PDFs</button>
+      <p id="status"></p>
+    </div>
+
+    <script>
+      const pdfInput = document.getElementById("pdfInput");
+      const fileList = document.getElementById("fileList");
+      const mergeBtn = document.getElementById("mergeBtn");
+      const statusEl = document.getElementById("status");
+      let selectedFiles = [];
+
+      pdfInput.addEventListener("change", (event) => {
+        selectedFiles = Array.from(event.target.files || []);
+        fileList.innerHTML = "";
+        selectedFiles.forEach((file, idx) => {
+          const li = document.createElement("li");
+          li.textContent = `${idx + 1}. ${file.name}`;
+          fileList.appendChild(li);
+        });
+        mergeBtn.disabled = selectedFiles.length < 2;
+        statusEl.textContent =
+          selectedFiles.length < 2
+            ? "Pick at least 2 PDF files to merge."
+            : `${selectedFiles.length} PDFs ready to merge in order.`;
+      });
+
+      mergeBtn.addEventListener("click", async () => {
+        if (selectedFiles.length < 2) return;
+        mergeBtn.disabled = true;
+        statusEl.textContent = "Merging PDFs...";
+
+        try {
+          const { PDFDocument } = PDFLib;
+          const mergedPdf = await PDFDocument.create();
+
+          for (const file of selectedFiles) {
+            const bytes = await file.arrayBuffer();
+            const pdf = await PDFDocument.load(bytes);
+            const pages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
+            pages.forEach((page) => mergedPdf.addPage(page));
+          }
+
+          const mergedBytes = await mergedPdf.save();
+          const blob = new Blob([mergedBytes], { type: "application/pdf" });
+          const url = URL.createObjectURL(blob);
+
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = "merged.pdf";
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+          statusEl.textContent = "Done! Your merged.pdf download should start.";
+        } catch (err) {
+          statusEl.textContent = "Could not merge PDFs: " + (err.message || err);
+        } finally {
+          mergeBtn.disabled = selectedFiles.length < 2;
+        }
+      });
+    </script>
+  </body>
+</html>
