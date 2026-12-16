@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Convert PDF — Free PDF Studio</title>
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <nav class="topbar" aria-label="Primary Navigation">
+      <div class="topbar-inner">
+        <a href="/merge.html" class="brand">
+          <span class="brand-badge">PDF</span>
+          <span>Free PDF Studio</span>
+        </a>
+        <div class="nav-menu">
+          <a href="/merge.html" class="nav-link">Merge</a>
+          <a href="/convert.html" class="nav-link active">Convert</a>
+          <a href="/edit.html" class="nav-link">Edit</a>
+        </div>
+      </div>
+    </nav>
+    <main class="container">
+      <div class="panel">
+        <h1>Convert PDF</h1>
+        <p class="hint">
+          Choose any converter below to open its dedicated interactive page with live preview and options.
+        </p>
+
+        <div class="group-heading">Convert to PDF</div>
+        <div class="convert-grid">
+          <a href="/convert/jpg-to-pdf.html" class="tool-link-card">
+            <span class="fmt-icon ic-jpg">JPG</span>
+            <div class="tool-info">
+              <div class="tool-title-row"><h3>JPG to PDF</h3><span class="tool-pill">Page</span></div>
+              <p>Convert images into a PDF with preview &amp; rotation.</p>
+            </div>
+          </a>
+
+          <a href="/convert/word-to-pdf.html" class="tool-link-card">
+            <span class="fmt-icon ic-word">W</span>
+            <div class="tool-info">
+              <div class="tool-title-row"><h3>WORD to PDF</h3><span class="tool-pill">Page</span></div>
+              <p>Convert .docx / .txt or document text into a PDF.</p>
+            </div>
+          </a>
+
+          <a href="/convert/ppt-to-pdf.html" class="tool-link-card">
+            <span class="fmt-icon ic-ppt">P</span>
+            <div class="tool-info">
+              <div class="tool-title-row"><h3>POWERPOINT to PDF</h3><span class="tool-pill">Page</span></div>
+              <p>Extract .pptx slide text or notes into a PDF.</p>
+            </div>
+          </a>
+
+          <a href="/convert/excel-to-pdf.html" class="tool-link-card">
+            <span class="fmt-icon ic-xls">X</span>
+            <div class="tool-info">
+              <div class="tool-title-row"><h3>EXCEL to PDF</h3><span class="tool-pill">Page</span></div>
+              <p>Convert CSV/spreadsheet rows into a formatted PDF.</p>
+            </div>
+          </a>
+
+          <a href="/convert/html-to-pdf.html" class="tool-link-card">
+            <span class="fmt-icon ic-html">HTML</span>
+            <div class="tool-info">
+              <div class="tool-title-row"><h3>HTML to PDF</h3><span class="tool-pill">Page</span></div>
+              <p>Live HTML editor &amp; preview exported as PDF.</p>
+            </div>
+          </a>
+        </div>
+
+        <div class="group-heading">Convert from PDF</div>
+        <div class="convert-grid">
+          <a href="/convert/pdf-to-jpg.html" class="tool-link-card">
+            <span class="fmt-icon from-pdf ic-jpg">JPG</span>
+            <div class="tool-info">
+              <div class="tool-title-row"><h3>PDF to JPG</h3><span class="tool-pill">Page</span></div>
+              <p>Render PDF pages as JPG images with gallery &amp; ZIP.</p>
+            </div>
+          </a>
+
+          <a href="/convert/pdf-to-word.html" class="tool-link-card">
+            <span class="fmt-icon from-pdf ic-word">W</span>
+            <div class="tool-info">
+              <div class="tool-title-row"><h3>PDF to WORD</h3><span class="tool-pill">Page</span></div>
+              <p>Extract PDF text preview and export Word .rtf.</p>
+            </div>
+          </a>
+
+          <a href="/convert/pdf-to-ppt.html" class="tool-link-card">
+            <span class="fmt-icon from-pdf ic-ppt">P</span>
+            <div class="tool-info">
+              <div class="tool-title-row"><h3>PDF to POWERPOINT</h3><span class="tool-pill">Page</span></div>
+              <p>Export PDF pages as slide images + outline ZIP.</p>
+            </div>
+          </a>
+
+          <a href="/convert/pdf-to-excel.html" class="tool-link-card">
+            <span class="fmt-icon from-pdf ic-xls">X</span>
+            <div class="tool-info">
+              <div class="tool-title-row"><h3>PDF to EXCEL</h3><span class="tool-pill">Page</span></div>
+              <p>Extract PDF rows and download spreadsheet .csv.</p>
+            </div>
+          </a>
+
+          <a href="/convert/pdf-to-pdfa.html" class="tool-link-card">
+            <span class="fmt-icon from-pdf ic-pdfa">/A</span>
+            <div class="tool-info">
+              <div class="tool-title-row"><h3>PDF to PDF/A</h3><span class="tool-pill">Page</span></div>
+              <p>Normalize PDF &amp; stamp archival metadata tags.</p>
+            </div>
+          </a>
+        </div>
+      </div>
+    </main>
+    <script src="/app.js"></script>
+
+  </body>
+</html>

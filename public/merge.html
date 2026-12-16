@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Merge PDFs — Free PDF Studio</title>
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <nav class="topbar" aria-label="Primary Navigation">
+      <div class="topbar-inner">
+        <a href="/merge.html" class="brand">
+          <span class="brand-badge">PDF</span>
+          <span>Free PDF Studio</span>
+        </a>
+        <div class="nav-menu">
+          <a href="/merge.html" class="nav-link active">Merge</a>
+          <a href="/convert.html" class="nav-link">Convert</a>
+          <a href="/edit.html" class="nav-link">Edit</a>
+        </div>
+      </div>
+    </nav>
+    <main class="container">
+      <div class="panel">
+        <h1>Merge PDFs</h1>
+        <p class="hint">
+          Add PDF files, drag any card by its <strong>⋮⋮ Drag to move</strong> handle to reorder, and combine them into one PDF on a dedicated page.
+        </p>
+
+        <input id="mergeInput" class="hidden-input" type="file" accept="application/pdf" multiple />
+
+        <div class="toolbar">
+          <button id="addFilesBtn" type="button" class="btn">+ Select / Add PDFs</button>
+          <button id="sortAscBtn" type="button" class="btn" disabled>Sort A–Z</button>
+          <button id="sortDescBtn" type="button" class="btn" disabled>Sort Z–A</button>
+          <button id="clearAllBtn" type="button" class="btn btn-danger" disabled>Clear All</button>
+        </div>
+
+        <div id="mergeCards" class="cards-grid"></div>
+
+        <div class="toolbar">
+          <button id="mergeBtn" type="button" class="btn btn-primary" disabled>
+            Merge PDFs →
+          </button>
+        </div>
+        <p id="mergeStatus" class="status"></p>
+      </div>
+    </main>
+    <script src="/app.js"></script>
+    <script>
+      (function () {
+        "use strict";
+        const { getPdfLib, downloadPdfBytes } = window.PdfStudio;
+
+        const mergeInput = document.getElementById("mergeInput");
+        const addFilesBtn = document.getElementById("addFilesBtn");
+        const sortAscBtn = document.getElementById("sortAscBtn");
+        const sortDescBtn = document.getElementById("sortDescBtn");
+        const clearAllBtn = document.getElementById("clearAllBtn");
+        const mergeCards = document.getElementById("mergeCards");
+        const mergeBtn = document.getElementById("mergeBtn");
+        const mergeStatus = document.getElementById("mergeStatus");
+
+        let mergeItems = [];
+        let mergeIdCounter = 1;
+        let dragState = null;
+
+        function moveMergeItem(fromIdx, toIdx) {
+          if (
+            fromIdx === toIdx ||
+            fromIdx < 0 ||
+            toIdx < 0 ||
+            fromIdx >= mergeItems.length ||
+            toIdx >= mergeItems.length
+          ) {
+            return false;
+          }
+          const [moved] = mergeItems.splice(fromIdx, 1);
+          mergeItems.splice(toIdx, 0, moved);
+          return true;
+        }
+
+        function clearDragHighlights() {
+          mergeCards.querySelectorAll(".pdf-card.drag-over").forEach((el) => {
+            el.classList.remove("drag-over");
+          });
+        }
+
+        function cleanupDragGhost() {
+          if (dragState && dragState.ghostEl) dragState.ghostEl.remove();
+          if (dragState && dragState.sourceCardEl) dragState.sourceCardEl.classList.remove("dragging");
+          clearDragHighlights();
+          document.body.style.overflow = "";
+          dragState = null;
+        }
+
+        function updateGhostPos(x, y) {
+          if (!dragState || !dragState.ghostEl) return;
+          dragState.ghostEl.style.left = x + "px";
+          dragState.ghostEl.style.top = y + "px";
+        }
+
+        function findHoverCardIdx(x, y) {
+          const cards = Array.from(mergeCards.querySelectorAll(".pdf-card"));
+          for (let i = 0; i < cards.length; i++) {
+            const r = cards[i].getBoundingClientRect();
+            if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+              return i;
+            }
+          }
+          return -1;
+        }
+
+        function startPointerDrag(e, startIdx, cardEl) {
+          if (mergeItems.length < 2) return;
+          if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+          e.preventDefault();
+
+          const item = mergeItems[startIdx];
+          const ghostEl = document.createElement("div");
+          ghostEl.className = "floating-drag-ghost";
+          ghostEl.innerHTML =
+            '<div class="ghost-title">#' +
+            (startIdx + 1) +
+            " " +
+            item.file.name +
+            '</div><div class="ghost-sub">Drop onto another card to reorder</div>';
+          document.body.appendChild(ghostEl);
+          cardEl.classList.add("dragging");
+          document.body.style.overflow = "hidden";
+
+          dragState = { fromIndex: startIdx, hoverIndex: startIdx, ghostEl, sourceCardEl: cardEl };
+          updateGhostPos(e.clientX, e.clientY);
+        }
+
+        document.addEventListener("pointermove", (e) => {
+          if (!dragState) return;
+          e.preventDefault();
+          updateGhostPos(e.clientX, e.clientY);
+          const targetIdx = findHoverCardIdx(e.clientX, e.clientY);
+          clearDragHighlights();
+          if (targetIdx !== -1 && targetIdx !== dragState.fromIndex) {
+            const cards = mergeCards.querySelectorAll(".pdf-card");
+            if (cards[targetIdx]) cards[targetIdx].classList.add("drag-over");
+            dragState.hoverIndex = targetIdx;
+          } else {
+            dragState.hoverIndex = -1;
+          }
+        });
+
+        function finishPointerDrag() {
+          if (!dragState) return;
+          const { fromIndex, hoverIndex } = dragState;
+          cleanupDragGhost();
+          if (hoverIndex !== -1 && hoverIndex !== fromIndex) {
+            if (moveMergeItem(fromIndex, hoverIndex)) renderMergeCards();
+          }
+        }
+
+        document.addEventListener("pointerup", finishPointerDrag);
+        document.addEventListener("pointercancel", cleanupDragGhost);
+
+        async function buildMergeItem(file) {
+          const bytes = await file.arrayBuffer();
+          let pageCount = "?";
+          let thumbUrl = null;
+
+          try {
+            const { PDFDocument } = getPdfLib();
+            const doc = await PDFDocument.load(bytes.slice(0));
+            pageCount = doc.getPageCount();
+          } catch (_) {}
+
+          if (window.pdfjsLib) {
+            try {
+              const pdf = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
+              const page = await pdf.getPage(1);
+              const vp = page.getViewport({ scale: 0.35 });
+              const canvas = document.createElement("canvas");
+              canvas.width = Math.max(1, Math.floor(vp.width));
+              canvas.height = Math.max(1, Math.floor(vp.height));
+              await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+              thumbUrl = canvas.toDataURL("image/jpeg", 0.75);
+            } catch (_) {}
+          }
+
+          return { id: mergeIdCounter++, file, bytes, pageCount, thumbUrl };
+        }
+
+        function renderMergeCards() {
+          mergeCards.innerHTML = "";
+          mergeItems.forEach((item, index) => {
+            const card = document.createElement("div");
+            card.className = "pdf-card";
+
+            const top = document.createElement("div");
+            top.className = "pdf-card-top";
+            top.innerHTML =
+              '<span class="order-badge">#' +
+              (index + 1) +
+              '</span><span class="page-count">' +
+              item.pageCount +
+              " " +
+              (item.pageCount === 1 ? "page" : "pages") +
+              "</span>";
+
+            const handle = document.createElement("div");
+            handle.className = "drag-handle";
+            handle.textContent = "⋮⋮ Drag to move";
+            handle.addEventListener("pointerdown", (e) => startPointerDrag(e, index, card));
+
+            const thumbBox = document.createElement("div");
+            thumbBox.className = "thumb-box";
+            if (item.thumbUrl) {
+              const img = document.createElement("img");
+              img.src = item.thumbUrl;
+              img.alt = item.file.name;
+              img.draggable = false;
+              thumbBox.appendChild(img);
+            } else {
+              thumbBox.innerHTML = '<div class="thumb-placeholder">PDF Preview</div>';
+            }
+
+            const nameEl = document.createElement("div");
+            nameEl.className = "pdf-name";
+            nameEl.textContent = item.file.name;
+
+            const actions = document.createElement("div");
+            actions.className = "card-actions";
+            const removeBtn = document.createElement("button");
+            removeBtn.type = "button";
+            removeBtn.className = "btn btn-sm btn-danger";
+            removeBtn.textContent = "✕ Remove";
+            removeBtn.addEventListener("click", () => {
+              mergeItems.splice(index, 1);
+              renderMergeCards();
+            });
+            actions.appendChild(removeBtn);
+
+            card.append(top, handle, thumbBox, nameEl, actions);
+            mergeCards.appendChild(card);
+          });
+          updateMergeControls();
+        }
+
+        function updateMergeControls() {
+          const has = mergeItems.length > 0;
+          sortAscBtn.disabled = mergeItems.length < 2;
+          sortDescBtn.disabled = mergeItems.length < 2;
+          clearAllBtn.disabled = !has;
+          mergeBtn.disabled = mergeItems.length < 2;
+
+          if (!has) {
+            mergeStatus.textContent = "Select at least 2 PDF files to merge.";
+          } else if (mergeItems.length === 1) {
+            mergeStatus.textContent = "1 PDF added. Add at least 1 more PDF to merge.";
+          } else {
+            mergeStatus.textContent =
+              mergeItems.length +
+              " PDFs in order: " +
+              mergeItems.map((x, i) => "#" + (i + 1) + " " + x.file.name).join(" → ");
+          }
+        }
+
+        addFilesBtn.addEventListener("click", () => {
+          mergeInput.value = "";
+          mergeInput.click();
+        });
+
+        mergeInput.addEventListener("change", async (e) => {
+          const chosen = Array.from(e.target.files || []);
+          if (!chosen.length) return;
+          mergeStatus.textContent = "Loading " + chosen.length + " PDF preview(s)...";
+          for (const file of chosen) {
+            mergeItems.push(await buildMergeItem(file));
+          }
+          renderMergeCards();
+        });
+
+        sortAscBtn.addEventListener("click", () => {
+          mergeItems.sort((a, b) => a.file.name.localeCompare(b.file.name));
+          renderMergeCards();
+        });
+
+        sortDescBtn.addEventListener("click", () => {
+          mergeItems.sort((a, b) => b.file.name.localeCompare(a.file.name));
+          renderMergeCards();
+        });
+
+        clearAllBtn.addEventListener("click", () => {
+          mergeItems = [];
+          renderMergeCards();
+        });
+
+        mergeBtn.addEventListener("click", async () => {
+          if (mergeItems.length < 2) return;
+          mergeBtn.disabled = true;
+          mergeStatus.textContent = "Merging PDFs...";
+          try {
+            const { PDFDocument } = getPdfLib();
+            const merged = await PDFDocument.create();
+            for (const item of mergeItems) {
+              const doc = await PDFDocument.load(item.bytes.slice(0));
+              const copied = await merged.copyPages(doc, doc.getPageIndices());
+              copied.forEach((p) => merged.addPage(p));
+            }
+            const out = await merged.save();
+            downloadPdfBytes(out, "merged.pdf");
+            mergeStatus.textContent = "Done! merged.pdf download started.";
+          } catch (err) {
+            mergeStatus.textContent = "Error: " + (err.message || err);
+          } finally {
+            updateMergeControls();
+          }
+        });
+
+        updateMergeControls();
+      })();
+    </script>
+  </body>
+</html>
