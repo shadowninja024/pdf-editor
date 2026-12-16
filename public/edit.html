@@ -345,6 +345,7 @@
         let lastSelectedPdfFile = null;
         let backendPages = {};
         let backendTextEdits = [];
+          syncApplyButtonLabel();
 
         const backendUrlInput = document.getElementById("backendUrlInput");
         const backendStatusPill = document.getElementById("backendStatusPill");
@@ -418,6 +419,15 @@
           backendStatusPill.className = "backend-pill ok";
           backendStatusPill.textContent = "Backend: Inspected";
           return true;
+        }
+
+                function syncApplyButtonLabel() {
+          if (!applyChangesBtn) return;
+          if (backendTextEdits.length > 0) {
+            applyChangesBtn.textContent = "Apply changes (" + backendTextEdits.length + ") >";
+          } else {
+            applyChangesBtn.textContent = "Apply changes >";
+          }
         }
 
         function findExistingBackendEdit(pageNum, bbox) {
@@ -680,6 +690,7 @@
           pdfFileName = f.name;
           backendPages = {};
           backendTextEdits = [];
+          syncApplyButtonLabel();
           statusEl.textContent = "Loading PDF and detecting text fonts & images...";
           try {
             pdfOriginalBytes = await f.arrayBuffer();
@@ -931,15 +942,21 @@
                 "Backend span (" + sp.family + " " + weightLabel + ", " + sp.size + "pt)";
 
               if (existingEdit) {
+                box.style.background = "#ffffff";
+                box.style.overflow = "visible";
+                box.style.zIndex = "12";
                 const preview = document.createElement("span");
                 preview.textContent = existingEdit.new_text;
                 preview.style.position = "absolute";
                 preview.style.left = "0";
-                preview.style.top = "0";
+                preview.style.top = "50%";
+                preview.style.transform = "translateY(-50%)";
                 preview.style.background = "#ffffff";
-                preview.style.color = "#0f172a";
-                preview.style.fontSize = Math.max(10, Math.min(22, Math.round(sp.size || 12))) + "px";
-                preview.style.fontWeight = "600";
+                preview.style.color = "#" + Number(existingEdit.color || 0).toString(16).padStart(6, "0");
+                preview.style.fontSize = Math.max(10, Math.min(24, (sp.size || 12) * sy)) + "px";
+                preview.style.fontWeight = existingEdit.is_bold ? "700" : "400";
+                preview.style.fontStyle = existingEdit.is_italic ? "italic" : "normal";
+                preview.style.whiteSpace = "nowrap";
                 preview.style.padding = "0 2px";
                 preview.style.pointerEvents = "none";
                 box.appendChild(preview);
@@ -995,8 +1012,9 @@
                       });
                     }
                     renderOverlayItems();
+                    syncApplyButtonLabel();
                     statusEl.textContent =
-                      "Queued " + backendTextEdits.length + " backend text edit(s). Tap Apply changes > to export.";
+                      "Queued " + backendTextEdits.length + " edit(s). Tap Apply changes (" + backendTextEdits.length + ") > at the bottom to save into PDF.";
                   }
                 );
               });
@@ -1735,6 +1753,7 @@
               const editedBuf = await resp.arrayBuffer();
               pdfOriginalBytes = editedBuf;
               backendTextEdits = [];
+          syncApplyButtonLabel();
               const outName = "edited-" + (pdfFileName || "document.pdf");
               const editedFile = new File([editedBuf], outName, { type: "application/pdf" });
               lastSelectedPdfFile = editedFile;
