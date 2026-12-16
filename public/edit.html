@@ -860,8 +860,10 @@
           input.type = "text";
           input.className = "inline-text-editor";
           input.value = initialText;
-          input.style.left = Math.max(4, Math.min(overlayLayer.clientWidth - 160, anchorX)) + "px";
+          input.style.left = Math.max(4, Math.min(overlayLayer.clientWidth - 200, anchorX)) + "px";
           input.style.top = Math.max(4, Math.min(overlayLayer.clientHeight - 40, anchorY)) + "px";
+          input.style.minWidth = "160px";
+          input.style.zIndex = "30";
           input.style.fontSize = Math.max(11, Math.min(26, fontSize || 14)) + "px";
           input.style.fontFamily = stack.fontFamily;
           input.style.fontWeight = stack.fontWeight;
@@ -984,7 +986,7 @@
           }
 
           // 1. Existing PDF text spans: detect font family, weight & size on tap
-          const nTexts = pageNativeTexts[currentPage] || [];
+          const nTexts = pgBackend ? [] : (pageNativeTexts[currentPage] || []);
           nTexts.forEach((nt) => {
             if (nt.edited) return;
             const span = document.createElement("div");
@@ -1714,8 +1716,22 @@
               pdfOriginalBytes = editedBuf;
               backendTextEdits = [];
               const outName = "edited-" + (pdfFileName || "document.pdf");
+              const editedFile = new File([editedBuf], outName, { type: "application/pdf" });
+              lastSelectedPdfFile = editedFile;
               downloadPdfBytes(new Uint8Array(editedBuf), outName);
-              statusEl.textContent = "Applied backend text edits! Downloaded " + outName + ".";
+              if (window.pdfjsLib) {
+                pdfDocJs = await pdfjsLib.getDocument({ data: editedBuf.slice(0) }).promise;
+                totalPages = pdfDocJs.numPages;
+                currentPage = Math.min(currentPage, totalPages);
+                await renderCurrentPage();
+              }
+              if (getBackendBaseUrl()) {
+                try {
+                  await inspectPdfOnBackend(editedFile);
+                  renderOverlayItems();
+                } catch (_) {}
+              }
+              statusEl.textContent = "Applied backend text edits & refreshed preview! Downloaded " + outName + ".";
               return;
             }
 
