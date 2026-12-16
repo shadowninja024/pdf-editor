@@ -1,6 +1,6 @@
 import json
-import fitz  # PyMuPDF
-from fastapi import FastAPI, File, Form, UploadFile
+import fitz
+from fastapi import FastAPI, File, Form, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 
@@ -9,177 +9,207 @@ app = FastAPI(title="Free PDF Studio Backend")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"]
 )
 
+MAX_BYTES = 30 * 1024 * 1024
 
 @app.get("/health")
-async def health():
+def health():
     return {"status": "ok"}
 
-
-def classify_font_family(font_name: str) -> str:
-    name = (font_name or "").lower()
-    if any(k in name for k in ("courier", "mono", "consolas", "menlo", "code")):
+def family_of(name):
+    n = (name or "").lower()
+    if any(x in n for x in ("courier", "mono", "consolas")):
         return "mono"
-    if any(k in name for k in ("times", "serif", "georgia", "garamond", "cambria", "palatino")):
-        if "sans" not in name:
-            return "serif"
+    if any(x in n for x in ("times", "garamond", "georgia", "cambria")):
+        return "serif"
     return "sans"
+    def font_of(family, bold, italic):
+    base = {
+        "sans": ("helv", "hebo", "heit", "hebi"),
+        "serif": ("tiro", "tibo", "tiit", "tibi"),
+        "mono": ("cour", "cobo", "coit", "cobi")
+    }.get(family, ("helv", "hebo", "heit", "hebi"))
+    return base[(2 if italic else 0) + (1 if bold else 0)]
 
-
-def pick_fontname(family: str, is_bold: bool, is_italic: bool) -> str:
-    fam = family if family in ("sans", "serif", "mono") else "sans"
-    if fam == "serif":
-        if is_bold and is_italic:
-            return "tibi"  # Times-BoldItalic
-        if is_bold:
-            return "tibo"  # Times-Bold
-        if is_italic:
-            return "tiit"  # Times-Italic
-        return "tiro"  # Times-Roman
-
-    if fam == "mono":
-        if is_bold and is_italic:
-            return "cobi"  # Courier-BoldOblique
-        if is_bold:
-            return "cobo"  # Courier-Bold
-        if is_italic:
-            return "coit"  # Courier-Oblique
-        return "cour"  # Courier
-
-    if is_bold and is_italic:
-        return "hebi"  # Helvetica-BoldOblique
-    if is_bold:
-        return "hebo"  # Helvetica-Bold
-    if is_italic:
-        return "heit"  # Helvetica-Oblique
-    return "helv"  # Helvetica
-
-
-@app.post("/inspect")
-async def inspect_pdf(file: UploadFile = File(...)):
-    pdf_bytes = await file.read()
-    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-    pages_out = []
-
+async def read_doc(file):
+    data = await file.read(MAX_BYTES + 1)
+    if not data or len(data) > MAX_BYTES:
+        raise HTTPException(413, "PDF must be between 1 byte and 30 MB")
     try:
-        for page_index, page in enumerate(doc):
-            blocks = page.get_text("dict").get("blocks", [])
-            spans_out = []
-
+        doc = fitz.open(stream=data, filetype="pdf")
+        if doc.needs_pass:
+            raise ValueError("Password-protected PDF")
+        return doc
+    except Exception as exc:
+        raise HTTPException(400, f"Cannot open PDF: {exc}")
+        @app.post("/inspect")
+async def inspect(file: UploadFile = File(...)):
+    doc = await read_doc(file)
+    try:
+        pages = []
+        for index, page in enumerate(doc):
+            spans = []
+            blocks = page.get_text("dict")["blocks"]
             for block in blocks:
                 if block.get("type") != 0:
                     continue
                 for line in block.get("lines", []):
-                    for span in line.get("spans", []):
-                        raw_text = span.get("text", "")
-                        if not raw_text.strip():
+                    for sp in line.get("spans", []):
+                        if not sp.get("text", "").strip():
                             continue
-                        flags = span.get("flags", 0)
-                        font_raw = span.get("font", "")
-                        is_bold = bool(flags & 16) or ("bold" in font_raw.lower())
-                        is_italic = bool(flags & 2) or any(
-                            w in font_raw.lower() for w in ("italic", "oblique")
-                        )
-                        spans_out.append(
-                            {
-                                "text": raw_text,
-                                "bbox": list(span.get("bbox", [0, 0, 0, 0])),
-                                "origin": list(span.get("origin", [0, 0])),
-                                "size": round(float(span.get("size", 12)), 2),
-                                "font": font_raw,
-                                "family": classify_font_family(font_raw),
-                                "is_bold": is_bold,
-                                "is_italic": is_italic,
-                                "color": int(span.get("color", 0)),
-                            }
-                        )
-
-            pages_out.append(
-                {
-                    "page": page_index + 1,
-                    "width": float(page.rect.width),
-                    "height": float(page.rect.height),
-                    "spans": spans_out,
-                }
-            )
+                        name = sp.get("font", "")
+                        flags = sp.get("flags", 0)
+                                                spans.append({
+                            "text": sp["text"],
+                            "bbox": list(sp["bbox"]),
+                            "origin": list(sp["origin"]),
+                            "size": sp["size"],
+                            "font": name,
+                            "family": family_of(name),
+                            "is_bold": bool(flags & 16) or "bold" in name.lower(),
+                            "is_italic": bool(flags & 2) or "italic" in name.lower() or "oblique" in name.lower(),
+                            "color": sp.get("color", 0)
+                        })
+            pages.append({
+                "page": index + 1,
+                "width": page.rect.width,
+                "height": page.rect.height,
+                "spans": spans
+            })
+        return {"pages": pages}
     finally:
         doc.close()
-
-    return {"pages": pages_out}
-
-
-@app.post("/apply-edits")
-async def apply_edits(file: UploadFile = File(...), edits_json: str = Form(...)):
-    pdf_bytes = await file.read()
-    edits = json.loads(edits_json) if edits_json else []
-    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-
+        @app.post("/apply-edits")
+async def apply_edits(
+    file: UploadFile = File(...),
+    edits_json: str = Form(...)
+):
     try:
+        edits = json.loads(edits_json)
+        if not isinstance(edits, list) or len(edits) > 1000:
+            raise ValueError("Expected up to 1000 edits")
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(400, f"Invalid edits_json: {exc}")
+
+    doc = await read_doc(file)
+    try:
+        pending = {}
         for edit in edits:
-            page_num = int(edit.get("page", 1))
-            if page_num < 1 or page_num > len(doc):
-                continue
+            try:
+                page_no = int(edit["page"])
+                rect = fitz.Rect([float(v) for v in edit["bbox"]])
+                                if (
+                    not 1 <= page_no <= len(doc)
+                    or not rect.is_finite
+                    or rect.is_empty
+                ):
+                    raise ValueError("Invalid page/rectangle")
 
-            page = doc[page_num - 1]
-            bbox_vals = edit.get("bbox")
-            if not bbox_vals or len(bbox_vals) != 4:
-                continue
+                page = doc[page_no - 1]
+                rect = rect & page.rect
 
-            rect = fitz.Rect(bbox_vals)
-            redact_rect = fitz.Rect(
-                rect.x0,
-                rect.y0 + 0.3,
-                rect.x1,
-                rect.y1 - 0.3,
-            )
-            if redact_rect.width <= 0 or redact_rect.height <= 0:
-                redact_rect = rect
+                if rect.is_empty:
+                    raise ValueError("Rectangle outside page")
 
-            page.add_redact_annot(redact_rect, fill=(1, 1, 1))
-            page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE)
+                pending.setdefault(page_no, []).append((rect, edit))
 
-            new_text = str(edit.get("new_text", ""))
-            if new_text.strip():
-                origin_vals = edit.get("origin")
-                if origin_vals and len(origin_vals) == 2:
-                    pt = fitz.Point(float(origin_vals[0]), float(origin_vals[1]))
-                else:
-                    pt = fitz.Point(rect.x0, rect.y1 - 2)
+            except (KeyError, ValueError, TypeError, OverflowError) as exc:
+                raise HTTPException(400, f"Invalid edit: {exc}")
+                        for page_no, entries in pending.items():
+            page = doc[page_no - 1]
 
-                size = max(5.0, min(96.0, float(edit.get("size", 12))))
-                family = edit.get("family") or classify_font_family(edit.get("font", ""))
-                is_bold = bool(edit.get("is_bold", False))
-                is_italic = bool(edit.get("is_italic", False))
-                fontname = pick_fontname(family, is_bold, is_italic)
-
-                # Fit text within available span width if slightly wider in standard font
-                max_w = max(rect.width * 1.15, rect.width + 12.0)
-                text_w = fitz.get_text_length(new_text, fontname=fontname, fontsize=size)
-                if text_w > max_w and text_w > 0:
-                    size = max(5.0, round(size * (max_w / text_w), 2))
-
-                color_int = int(edit.get("color", 0))
-                r = ((color_int >> 16) & 255) / 255.0
-                g = ((color_int >> 8) & 255) / 255.0
-                b = (color_int & 255) / 255.0
-
-                page.insert_text(
-                    pt,
-                    new_text,
-                    fontsize=size,
-                    fontname=fontname,
-                    color=(r, g, b),
+            # Remove selected text regions
+            for rect, edit in entries:
+                page.add_redact_annot(
+                    rect,
+                    fill=(1, 1, 1)
                 )
 
-        out_bytes = doc.tobytes(garbage=4, deflate=True)
+            page.apply_redactions(
+                images=fitz.PDF_REDACT_IMAGE_NONE,
+                graphics=fitz.PDF_REDACT_LINE_ART_NONE,
+                text=fitz.PDF_REDACT_TEXT_REMOVE
+            )
+
+            # Insert replacement text
+            for rect, edit in entries:
+                text = str(edit.get("new_text", ""))
+                if not text:
+                    continue
+                                    size = max(
+                    5,
+                    min(96, float(edit.get("size", 12)))
+                )
+
+                font = font_of(
+                    edit.get("family", "sans"),
+                    bool(edit.get("is_bold")),
+                    bool(edit.get("is_italic"))
+                )
+
+                ci = int(edit.get("color", 0)) & 0xffffff
+
+                color = (
+                    ((ci >> 16) & 255) / 255,
+                    ((ci >> 8) & 255) / 255,
+                    (ci & 255) / 255
+                )
+
+                origin = edit.get("origin") or [
+                    rect.x0, rect.y1 - 1
+                ]
+
+                x = float(origin[0])
+                y = float(origin[1])
+                                try:
+                    width = fitz.get_text_length(
+                        text,
+                        fontname=font,
+                        fontsize=size
+                    )
+
+                    available = max(
+                        rect.width + 8, 8
+                    )
+
+                    if width > available:
+                        size *= available / width
+
+                    if size < 4:
+                        raise ValueError(
+                            "Replacement text is too long for this span"
+                        )
+
+                    page.insert_text(
+                        (x, y),
+                        text,
+                        fontsize=size,
+                        fontname=font,
+                        color=color
+                    )
+                                                    except Exception as exc:
+                    raise HTTPException(
+                        422,
+                        f"Cannot insert text on page {page_no}: {exc}"
+                    )
+
+        output = doc.tobytes(
+            garbage=4,
+            deflate=True
+        )
+
+        return Response(
+            content=output,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition":
+                'attachment; filename="edited.pdf"'
+            }
+        )
+
     finally:
         doc.close()
-
-    return Response(
-        content=out_bytes,
-        media_type="application/pdf",
-        headers={"Content-Disposition": 'attachment; filename="edited.pdf"'},
-    )
+        
