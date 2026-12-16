@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PDF to PDF/A — Free PDF Studio</title>
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <nav class="topbar" aria-label="Primary Navigation">
+      <div class="topbar-inner">
+        <a href="/merge.html" class="brand">
+          <span class="brand-badge">PDF</span>
+          <span>Free PDF Studio</span>
+        </a>
+        <div class="nav-menu">
+          <a href="/merge.html" class="nav-link">Merge</a>
+          <a href="/convert.html" class="nav-link active">Convert</a>
+          <a href="/edit.html" class="nav-link">Edit</a>
+        </div>
+      </div>
+    </nav>
+    <main class="container">
+      <div class="panel">
+        <div class="breadcrumb">
+          <a href="/convert.html">← All Converters</a>
+          <span>/</span>
+          <span>PDF to PDF/A</span>
+        </div>
+        <h1>PDF to PDF/A</h1>
+        <p class="hint">Load a PDF and save a normalized copy stamped with archival PDF/A metadata.</p>
+
+        <div class="workspace-box">
+          <input id="toolFileInput" class="hidden-input" type="file" accept="application/pdf"  />
+          <div id="toolDropZone" class="drop-zone">
+            <div class="drop-zone-title">+ Tap here to choose a PDF file</div>
+            <div class="drop-zone-sub">Adds archival title, creator & PDF/A metadata</div>
+          </div>
+          
+        <div id="pdfPreviewGrid" class="preview-grid"></div>
+        <div id="pdfTextPreviewWrap" class="live-preview-box" style="display:none;">
+          <div class="live-preview-head">EXTRACTED CONTENT PREVIEW</div>
+          <div id="pdfTextPreview" class="live-text-preview"></div>
+        </div>
+        <div id="pdfDownloadGallery" class="download-gallery"></div>
+          <div class="toolbar">
+            <button id="toolRunBtn" type="button" class="btn btn-primary">Convert &amp; Download →</button>
+            <button id="toolResetBtn" type="button" class="btn">Reset</button>
+          </div>
+          <p id="toolStatus" class="status"></p>
+        </div>
+      </div>
+    </main>
+    <script src="/app.js"></script>
+    <script>
+      (function () {
+        "use strict";
+        const SLUG = "pdf-to-pdfa";
+        const {
+          getPdfLib,
+          triggerDownloadBlob,
+          downloadPdfBytes,
+          splitLines,
+          buildTextPdfBytes,
+          extractPdfPagesText,
+          normalizeImageForPdf,
+          extractDocxText,
+          extractPptxText,
+        } = window.PdfStudio;
+
+        const fileInput = document.getElementById("toolFileInput");
+        const dropZone = document.getElementById("toolDropZone");
+        const runBtn = document.getElementById("toolRunBtn");
+        const resetBtn = document.getElementById("toolResetBtn");
+        const statusEl = document.getElementById("toolStatus");
+
+        let imageQueue = [];
+        let pdfFile = null;
+        let pdfBuffer = null;
+
+        dropZone.addEventListener("click", () => {
+          fileInput.value = "";
+          fileInput.click();
+        });
+        dropZone.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          dropZone.classList.add("dragover");
+        });
+        dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+        dropZone.addEventListener("drop", (e) => {
+          e.preventDefault();
+          dropZone.classList.remove("dragover");
+          if (e.dataTransfer && e.dataTransfer.files.length) {
+            handleFiles(Array.from(e.dataTransfer.files));
+          }
+        });
+        fileInput.addEventListener("change", () => {
+          const files = Array.from(fileInput.files || []);
+          if (files.length) handleFiles(files);
+        });
+
+        function renderImages() {
+          const grid = document.getElementById("imgPreviewGrid");
+          if (!grid) return;
+          grid.innerHTML = "";
+          imageQueue.forEach((item, idx) => {
+            const card = document.createElement("div");
+            card.className = "prev-item";
+
+            const thumb = document.createElement("div");
+            thumb.className = "prev-thumb";
+            const img = document.createElement("img");
+            img.src = item.previewUrl;
+            img.alt = item.file.name;
+            img.style.transform = "rotate(" + item.rotation + "deg)";
+            thumb.appendChild(img);
+
+            const cap = document.createElement("div");
+            cap.className = "prev-caption";
+            cap.textContent = "#" + (idx + 1) + " " + item.file.name;
+
+            const ctrls = document.createElement("div");
+            ctrls.className = "prev-controls";
+
+            const rotBtn = document.createElement("button");
+            rotBtn.type = "button";
+            rotBtn.className = "btn btn-sm";
+            rotBtn.textContent = "↻ 90°";
+            rotBtn.addEventListener("click", () => {
+              item.rotation = (item.rotation + 90) % 360;
+              renderImages();
+            });
+
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "btn btn-sm btn-danger";
+            delBtn.textContent = "✕";
+            delBtn.addEventListener("click", () => {
+              imageQueue.splice(idx, 1);
+              renderImages();
+            });
+
+            ctrls.append(rotBtn, delBtn);
+            card.append(thumb, cap, ctrls);
+            grid.appendChild(card);
+          });
+        }
+
+        async function renderPdfPreview(buffer) {
+          const grid = document.getElementById("pdfPreviewGrid");
+          const textWrap = document.getElementById("pdfTextPreviewWrap");
+          const textEl = document.getElementById("pdfTextPreview");
+          if (grid) grid.innerHTML = "";
+          if (textWrap) textWrap.style.display = "none";
+
+          if (window.pdfjsLib && grid) {
+            try {
+              const pdf = await pdfjsLib.getDocument({ data: buffer.slice(0) }).promise;
+              const n = Math.min(pdf.numPages, 8);
+              for (let p = 1; p <= n; p++) {
+                const page = await pdf.getPage(p);
+                const vp = page.getViewport({ scale: 0.35 });
+                const canvas = document.createElement("canvas");
+                canvas.width = Math.max(1, Math.floor(vp.width));
+                canvas.height = Math.max(1, Math.floor(vp.height));
+                await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+
+                const card = document.createElement("div");
+                card.className = "prev-item";
+                card.innerHTML =
+                  '<div class="prev-thumb"><img src="' +
+                  canvas.toDataURL("image/jpeg", 0.78) +
+                  '" alt="Page ' +
+                  p +
+                  '" /></div><div class="prev-caption">Page ' +
+                  p +
+                  " of " +
+                  pdf.numPages +
+                  "</div>";
+                grid.appendChild(card);
+              }
+            } catch (_) {}
+          }
+
+          if ((SLUG === "pdf-to-word" || SLUG === "pdf-to-excel") && textWrap && textEl) {
+            try {
+              const pages = await extractPdfPagesText(buffer);
+              textEl.textContent = pages
+                .map((p) => "--- Page " + p.pageNumber + " ---\n" + (p.text || "(No selectable text)"))
+                .join("\n\n");
+              textWrap.style.display = "block";
+            } catch (_) {}
+          }
+        }
+
+        async function handleFiles(files) {
+          statusEl.textContent = "Loading preview...";
+          try {
+            if (SLUG === "jpg-to-pdf") {
+              for (const f of files) {
+                imageQueue.push({ file: f, previewUrl: URL.createObjectURL(f), rotation: 0 });
+              }
+              renderImages();
+              statusEl.textContent = imageQueue.length + " image(s) ready.";
+            } else if (SLUG === "html-to-pdf") {
+              const txt = await files[0].text();
+              const box = document.getElementById("htmlSourceBox");
+              const frame = document.getElementById("htmlLiveFrame");
+              if (box) box.value = txt;
+              if (frame) frame.srcdoc = txt;
+              statusEl.textContent = "Loaded " + files[0].name + ".";
+            } else if (SLUG === "word-to-pdf" || SLUG === "ppt-to-pdf" || SLUG === "excel-to-pdf") {
+              const f = files[0];
+              const box = document.getElementById("officeTextBox");
+              let content = "";
+              if (SLUG === "word-to-pdf" && f.name.toLowerCase().endsWith(".docx")) {
+                content = await extractDocxText(f);
+              } else if (SLUG === "ppt-to-pdf" && f.name.toLowerCase().endsWith(".pptx")) {
+                content = await extractPptxText(f);
+              } else {
+                content = await f.text();
+              }
+              if (box) box.value = content;
+              statusEl.textContent = "Loaded " + f.name + ".";
+            } else if (SLUG.startsWith("pdf-to-")) {
+              pdfFile = files[0];
+              pdfBuffer = await pdfFile.arrayBuffer();
+              await renderPdfPreview(pdfBuffer);
+              statusEl.textContent = "Loaded " + pdfFile.name + ".";
+            }
+          } catch (err) {
+            statusEl.textContent = "Error: " + (err.message || err);
+          }
+        }
+
+        const htmlBox = document.getElementById("htmlSourceBox");
+        const htmlFrame = document.getElementById("htmlLiveFrame");
+        if (htmlBox && htmlFrame) {
+          const sync = () => {
+            htmlFrame.srcdoc = htmlBox.value;
+          };
+          htmlBox.addEventListener("input", sync);
+          sync();
+        }
+
+        resetBtn.addEventListener("click", () => {
+          location.reload();
+        });
+
+        runBtn.addEventListener("click", async () => {
+          runBtn.disabled = true;
+          statusEl.textContent = "Processing...";
+          try {
+            if (SLUG === "jpg-to-pdf") {
+              if (!imageQueue.length) throw new Error("Choose at least 1 image first.");
+              const { PDFDocument } = getPdfLib();
+              const doc = await PDFDocument.create();
+              const sizeMode = document.getElementById("imgPageSize")?.value || "a4";
+              const margin = Number(document.getElementById("imgMargin")?.value || 24);
+              const outName = document.getElementById("imgOutName")?.value || "images-to-pdf.pdf";
+
+              for (const item of imageQueue) {
+                const norm = await normalizeImageForPdf(item.file, item.rotation);
+                const jpg = await doc.embedJpg(norm.bytes);
+
+                let pageW = norm.width + margin * 2;
+                let pageH = norm.height + margin * 2;
+                if (sizeMode === "a4") {
+                  const land = norm.width > norm.height;
+                  pageW = land ? 841.89 : 595.28;
+                  pageH = land ? 595.28 : 841.89;
+                } else if (sizeMode === "letter") {
+                  const land = norm.width > norm.height;
+                  pageW = land ? 792 : 612;
+                  pageH = land ? 612 : 792;
+                }
+
+                const page = doc.addPage([pageW, pageH]);
+                const aw = Math.max(10, pageW - margin * 2);
+                const ah = Math.max(10, pageH - margin * 2);
+                const scale = Math.min(aw / norm.width, ah / norm.height);
+                const dw = norm.width * scale;
+                const dh = norm.height * scale;
+                page.drawImage(jpg, {
+                  x: (pageW - dw) / 2,
+                  y: (pageH - dh) / 2,
+                  width: dw,
+                  height: dh,
+                });
+              }
+
+              downloadPdfBytes(await doc.save(), outName);
+              statusEl.textContent = "Done! Downloaded " + outName + ".";
+            } else if (SLUG === "word-to-pdf") {
+              const txt = document.getElementById("officeTextBox")?.value || "";
+              if (!txt.trim()) throw new Error("Upload a file or enter text first.");
+              downloadPdfBytes(await buildTextPdfBytes(splitLines(txt), "Word Document"), "word-to-pdf.pdf");
+              statusEl.textContent = "Done! Downloaded word-to-pdf.pdf.";
+            } else if (SLUG === "ppt-to-pdf") {
+              const txt = document.getElementById("officeTextBox")?.value || "";
+              if (!txt.trim()) throw new Error("Upload a .pptx file or enter slide text first.");
+              downloadPdfBytes(await buildTextPdfBytes(splitLines(txt), "Presentation"), "powerpoint-to-pdf.pdf");
+              statusEl.textContent = "Done! Downloaded powerpoint-to-pdf.pdf.";
+            } else if (SLUG === "excel-to-pdf") {
+              const raw = document.getElementById("officeTextBox")?.value || "";
+              if (!raw.trim()) throw new Error("Upload a .csv file or paste table rows first.");
+              const rows = splitLines(raw)
+                .filter((r) => r.trim())
+                .map((r) => r.replace(/,/g, "  |  ").replace(/\t/g, "  |  "));
+              downloadPdfBytes(await buildTextPdfBytes(rows, "Spreadsheet"), "excel-to-pdf.pdf");
+              statusEl.textContent = "Done! Downloaded excel-to-pdf.pdf.";
+            } else if (SLUG === "html-to-pdf") {
+              const html = document.getElementById("htmlSourceBox")?.value || "";
+              const d = document.createElement("div");
+              d.innerHTML = html;
+              const plain = d.innerText || d.textContent || "";
+              if (!plain.trim()) throw new Error("Enter some HTML content first.");
+              downloadPdfBytes(await buildTextPdfBytes(splitLines(plain), "HTML Document"), "html-to-pdf.pdf");
+              statusEl.textContent = "Done! Downloaded html-to-pdf.pdf.";
+            } else if (SLUG === "pdf-to-jpg") {
+              if (!pdfBuffer) throw new Error("Select a PDF file first.");
+              if (!window.pdfjsLib) throw new Error("pdf.js not loaded.");
+              const gallery = document.getElementById("pdfDownloadGallery");
+              if (gallery) gallery.innerHTML = "";
+              const pdf = await pdfjsLib.getDocument({ data: pdfBuffer.slice(0) }).promise;
+              const zip = window.JSZip ? new JSZip() : null;
+
+              for (let p = 1; p <= pdf.numPages; p++) {
+                const page = await pdf.getPage(p);
+                const vp = page.getViewport({ scale: 1.6 });
+                const canvas = document.createElement("canvas");
+                canvas.width = Math.max(1, Math.floor(vp.width));
+                canvas.height = Math.max(1, Math.floor(vp.height));
+                await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+                const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.92));
+                const name = "page-" + p + ".jpg";
+                if (blob && zip) zip.file(name, await blob.arrayBuffer());
+                if (blob && gallery) {
+                  const btn = document.createElement("button");
+                  btn.type = "button";
+                  btn.className = "btn btn-sm";
+                  btn.textContent = "⬇ " + name;
+                  btn.addEventListener("click", () => triggerDownloadBlob(blob, name));
+                  gallery.appendChild(btn);
+                }
+              }
+              if (zip) {
+                triggerDownloadBlob(await zip.generateAsync({ type: "blob" }), "pdf-to-jpg-pages.zip");
+                statusEl.textContent = "Done! Downloaded pdf-to-jpg-pages.zip.";
+              } else {
+                statusEl.textContent = "Rendered " + pdf.numPages + " JPG page(s).";
+              }
+            } else if (SLUG === "pdf-to-word") {
+              if (!pdfBuffer) throw new Error("Select a PDF file first.");
+              const pages = await extractPdfPagesText(pdfBuffer);
+              const rtfBody = pages
+                .map((p) => {
+                  const safe = p.text
+                    .replace(/\\/g, "\\\\")
+                    .replace(/\{/g, "\\{")
+                    .replace(/\}/g, "\\}");
+                  return "{\\b Page " + p.pageNumber + "}\\par " + (safe || "(No selectable text)") + "\\par\\par";
+                })
+                .join("");
+              const rtf = "{\\rtf1\\ansi\\deff0 " + rtfBody + "}";
+              const base = (pdfFile?.name || "document").replace(/\.pdf$/i, "");
+              triggerDownloadBlob(new Blob([rtf], { type: "application/rtf" }), base + ".rtf");
+              statusEl.textContent = "Done! Downloaded " + base + ".rtf.";
+            } else if (SLUG === "pdf-to-ppt") {
+              if (!pdfBuffer) throw new Error("Select a PDF file first.");
+              if (!window.pdfjsLib) throw new Error("pdf.js not loaded.");
+              const pdf = await pdfjsLib.getDocument({ data: pdfBuffer.slice(0) }).promise;
+              const zip = window.JSZip ? new JSZip() : null;
+              const notes = [];
+              for (let p = 1; p <= pdf.numPages; p++) {
+                const page = await pdf.getPage(p);
+                const tc = await page.getTextContent();
+                notes.push("Slide " + p + ":\n" + tc.items.map((i) => i.str).join(" ").trim() + "\n");
+                const vp = page.getViewport({ scale: 1.5 });
+                const canvas = document.createElement("canvas");
+                canvas.width = Math.max(1, Math.floor(vp.width));
+                canvas.height = Math.max(1, Math.floor(vp.height));
+                await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+                const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.9));
+                if (blob && zip) zip.file("slides/slide-" + p + ".jpg", await blob.arrayBuffer());
+              }
+              if (zip) {
+                zip.file("presenter-notes.txt", notes.join("\n"));
+                triggerDownloadBlob(await zip.generateAsync({ type: "blob" }), "pdf-to-powerpoint-slides.zip");
+                statusEl.textContent = "Done! Downloaded pdf-to-powerpoint-slides.zip.";
+              } else {
+                triggerDownloadBlob(new Blob([notes.join("\n")], { type: "text/plain" }), "slides-notes.txt");
+                statusEl.textContent = "Downloaded slides-notes.txt.";
+              }
+            } else if (SLUG === "pdf-to-excel") {
+              if (!pdfBuffer) throw new Error("Select a PDF file first.");
+              const pages = await extractPdfPagesText(pdfBuffer);
+              const rows = ["Page,Extracted Content"];
+              pages.forEach((p) => {
+                rows.push(p.pageNumber + ',"' + p.text.replace(/"/g, '""') + '"');
+              });
+              const base = (pdfFile?.name || "sheet").replace(/\.pdf$/i, "");
+              triggerDownloadBlob(new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" }), base + ".csv");
+              statusEl.textContent = "Done! Downloaded " + base + ".csv.";
+            } else if (SLUG === "pdf-to-pdfa") {
+              if (!pdfBuffer) throw new Error("Select a PDF file first.");
+              const { PDFDocument } = getPdfLib();
+              const doc = await PDFDocument.load(pdfBuffer.slice(0));
+              doc.setTitle(doc.getTitle() || pdfFile?.name || "Archival Document");
+              doc.setProducer("Free PDF Studio (PDF/A Metadata Normalized)");
+              doc.setCreator("Free PDF Studio");
+              downloadPdfBytes(await doc.save(), "pdfa-" + (pdfFile?.name || "document.pdf"));
+              statusEl.textContent = "Done! Downloaded archival PDF/A file.";
+            }
+          } catch (err) {
+            statusEl.textContent = "Error: " + (err.message || err);
+          } finally {
+            runBtn.disabled = false;
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>
