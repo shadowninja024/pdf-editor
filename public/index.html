@@ -706,14 +706,15 @@
         temp.innerHTML = htmlString || "";
         const rawText = temp.innerText || temp.textContent || "";
         return rawText
-          .split(/?
+          .split(/\r?\n/)
+?
 /)
           .map((line) => line.trim())
           .filter(Boolean);
       }
 
       function sanitizePdfAscii(text) {
-        return String(text || "").replace(/[^ -~]/g, " ");
+        return String(text || "").replace(/[^\x20-\x7E]/g, " ");
       }
 
       async function textLinesToPdfBytes(lines, titleText) {
@@ -1226,15 +1227,18 @@
           title = file.name;
           if (file.name.toLowerCase().endsWith(".docx") && window.JSZip) {
             const extracted = await extractDocxText(file);
-            lines = extracted.split(/?
+            lines = extracted.split(/\r?\n/);
+?
 /);
           } else {
             const txt = await file.text();
-            lines = txt.split(/?
+            lines = txt.split(/\r?\n/);
+?
 /);
           }
         } else if (fallbackText && fallbackText.trim()) {
-          lines = fallbackText.split(/?
+          lines = fallbackText.split(/\r?\n/);
+?
 /);
         } else {
           throw new Error("Select a .docx/.txt file or enter text first.");
@@ -1281,11 +1285,13 @@
           if (file.name.toLowerCase().endsWith(".pptx") && window.JSZip) {
             lines = await extractPptxSlidesText(file);
           } else {
-            lines = (await file.text()).split(/?
+            lines = (await file.text()).split(/\r?\n/);
+?
 /);
           }
         } else if (fallbackText && fallbackText.trim()) {
-          lines = fallbackText.split(/?
+          lines = fallbackText.split(/\r?\n/);
+?
 /);
         } else {
           throw new Error("Select a .pptx file or enter slide notes first.");
@@ -1308,10 +1314,11 @@
           throw new Error("Select a .csv file or paste rows first.");
         }
         const lines = raw
-          .split(/?
+          .split(/\r?\n/)
+?
 /)
           .filter((r) => r.trim().length > 0)
-          .map((r) => r.replace(/,/g, "  |  ").replace(/	/g, "  |  "));
+          .map((r) => r.replace(/,/g, "  |  ").replace(/\t/g, "  |  "));
         const pdfBytes = await textLinesToPdfBytes(lines, title);
         downloadPdfBytes(pdfBytes, "from-excel.pdf");
         return `Generated from-excel.pdf (${lines.length} row(s)).`;
@@ -1366,9 +1373,9 @@
         const pages = await extractPdfTextByPage(await file.arrayBuffer());
         const rtfLines = pages.map((p) => {
           const escaped = p.text
-            .replace(/\/g, "\\")
-            .replace(/\{/g, "\{")
-            .replace(/\}/g, "\}");
+            .replace(/\\/g, "\\\\")
+            .replace(/\{/g, "\\{")
+            .replace(/\}/g, "\\}")
           return `{\b Page ${p.pageNumber}}\par ${escaped || "(No selectable text on page)"}\par\par`;
         });
         const rtfContent = `{\rtf1\ansi\deff0 ${rtfLines.join("")}}`;
