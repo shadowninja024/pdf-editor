@@ -942,7 +942,8 @@
                 "Backend span (" + sp.family + " " + weightLabel + ", " + sp.size + "pt)";
 
               if (existingEdit) {
-                box.style.background = "#ffffff";
+                const bgInfo = sampleBackgroundColor(bx, by, bw, bh);
+                box.style.background = bgInfo.hex;
                 box.style.overflow = "visible";
                 box.style.zIndex = "12";
                 const preview = document.createElement("span");
@@ -951,7 +952,7 @@
                 preview.style.left = "0";
                 preview.style.top = "50%";
                 preview.style.transform = "translateY(-50%)";
-                preview.style.background = "#ffffff";
+                preview.style.background = bgInfo.hex;
                 preview.style.color = "#" + Number(existingEdit.color || 0).toString(16).padStart(6, "0");
                 preview.style.fontSize = Math.max(10, Math.min(24, (sp.size || 12) * sy)) + "px";
                 preview.style.fontWeight = existingEdit.is_bold ? "700" : "400";
