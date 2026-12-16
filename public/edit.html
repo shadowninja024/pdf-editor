@@ -1585,6 +1585,15 @@
                       thickness: 2.5,
                       color: pdfColor,
                     });
+                  } else if (item.shapeType === "circle") {
+                    page.drawEllipse({
+                      x: px + sw / 2,
+                      y: pdfH - pyFromTop - sh / 2,
+                      xScale: sw / 2,
+                      yScale: sh / 2,
+                      borderColor: pdfColor,
+                      borderWidth: 2,
+                    });
                   } else {
                     page.drawRectangle({
                       x: px,
@@ -1593,6 +1602,30 @@
                       height: sh,
                       borderColor: pdfColor,
                       borderWidth: 2,
+                    });
+                  }
+                } else if (item.type === "stroke" && typeof item.d === "string") {
+                  const tokens = item.d.trim().split(/\s+/);
+                  const pts = [];
+                  for (let i = 0; i < tokens.length; i++) {
+                    if (tokens[i] === "M" || tokens[i] === "L") {
+                      const xVal = Number(tokens[i + 1]);
+                      const yVal = Number(tokens[i + 2]);
+                      if (!Number.isNaN(xVal) && !Number.isNaN(yVal)) {
+                        pts.push({
+                          x: (item.x + xVal) * scaleX,
+                          y: pdfH - (item.y + yVal) * scaleY,
+                        });
+                      }
+                      i += 2;
+                    }
+                  }
+                  for (let i = 1; i < pts.length; i++) {
+                    page.drawLine({
+                      start: pts[i - 1],
+                      end: pts[i],
+                      thickness: 2.5,
+                      color: pdfColor,
                     });
                   }
                 } else if ((item.type === "image" || item.type === "sign") && item.src) {
