@@ -348,17 +348,42 @@
 
         function detectPdfFontSpec(pdfFontName, stylesMap) {
           const st = stylesMap && stylesMap[pdfFontName] ? stylesMap[pdfFontName] : {};
-          const raw = ((pdfFontName || "") + " " + (st.fontFamily || "")).toLowerCase();
+          const styleFam = (st.fontFamily || "").toLowerCase();
+          const fontId = (pdfFontName || "").toLowerCase();
+          const combined = (fontId + " " + styleFam).trim();
 
           let family = "sans";
-          if (raw.includes("courier") || raw.includes("mono") || raw.includes("code") || raw.includes("consolas")) {
+          if (
+            combined.includes("courier") ||
+            combined.includes("mono") ||
+            combined.includes("consolas") ||
+            combined.includes("menlo")
+          ) {
             family = "mono";
-          } else if (raw.includes("times") || raw.includes("serif") || raw.includes("georgia") || raw.includes("garamond")) {
-            family = "serif";
+          } else if (
+            /times/.test(combined) ||
+            /serif/.test(combined) ||
+            combined.includes("georgia") ||
+            combined.includes("garamond") ||
+            combined.includes("cambria") ||
+            combined.includes("palatino")
+          ) {
+            // Only pick serif if explicitly a serif/Times font (not a generic subset ID like g_d0_f1)
+            if (!styleFam.includes("sans")) {
+              family = "serif";
+            }
           }
 
-          const isBold = raw.includes("bold") || raw.includes("black") || raw.includes("heavy") || raw.includes("semibold");
-          const isItalic = raw.includes("italic") || raw.includes("oblique") || raw.includes("slant");
+          const isBold =
+            /bold/.test(combined) ||
+            combined.includes("black") ||
+            combined.includes("heavy") ||
+            combined.includes("semibold") ||
+            combined.includes("demi");
+          const isItalic =
+            combined.includes("italic") ||
+            combined.includes("oblique") ||
+            combined.includes("slant");
 
           let weight = "regular";
           if (isBold && isItalic) weight = "bolditalic";
@@ -1337,7 +1362,8 @@
           const dy = touches[0].clientY - touches[1].clientY;
           return Math.hypot(dx, dy);
         }
-        sheetContainer.addEventListener(
+        const zoomTarget = document.getElementById("editorStage");
+        zoomTarget.addEventListener(
           "touchstart",
           (e) => {
             if (e.touches && e.touches.length === 2 && totalPages) {
@@ -1347,21 +1373,26 @@
           },
           { passive: true }
         );
-        sheetContainer.addEventListener(
+        zoomTarget.addEventListener(
           "touchmove",
           (e) => {
             if (e.touches && e.touches.length === 2 && pinchStartDist && totalPages) {
               e.preventDefault();
               const dist = getTouchDistance(e.touches);
               const ratio = dist / Math.max(1, pinchStartDist);
-              zoomScale = Math.max(0.65, Math.min(2.2, Number((pinchStartScale * ratio).toFixed(2))));
+              const liveScale = Math.max(0.65, Math.min(2.2, pinchStartScale * ratio));
+              zoomScale = Number(liveScale.toFixed(2));
+              sheetContainer.style.transformOrigin = "top left";
+              sheetContainer.style.transform = "scale(" + (zoomScale / pinchStartScale).toFixed(3) + ")";
+              statusEl.textContent = "Zooming: " + Math.round(zoomScale * 100) + "%...";
             }
           },
           { passive: false }
         );
-        sheetContainer.addEventListener("touchend", async (e) => {
+        zoomTarget.addEventListener("touchend", async (e) => {
           if (pinchStartDist && (!e.touches || e.touches.length < 2)) {
             pinchStartDist = null;
+            sheetContainer.style.transform = "";
             await renderCurrentPage();
             statusEl.textContent = "Zoom: " + Math.round(zoomScale * 100) + "%.";
           }
