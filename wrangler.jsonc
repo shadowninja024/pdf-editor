@@ -3,7 +3,7 @@
   "compatibility_date": "2026-12-16",
   "workers_dev": true,
   "assets": {
-    "directory": ".",
+    "directory": "./public",
     "not_found_handling": "single-page-application"
   }
 }
