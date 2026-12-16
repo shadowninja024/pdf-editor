@@ -468,11 +468,12 @@
             const cw = renderCanvas.width;
             const ch = renderCanvas.height;
             const samplePoints = [
-              [Math.floor(x + 2), Math.max(0, Math.floor(y - 3))],
-              [Math.floor(x + w - 2), Math.max(0, Math.floor(y - 3))],
-              [Math.floor(x + 2), Math.min(ch - 1, Math.floor(y + h + 3))],
-              [Math.floor(x + w - 2), Math.min(ch - 1, Math.floor(y + h + 3))],
-              [Math.max(0, Math.floor(x - 4)), Math.floor(y + h / 2)],
+              [Math.floor(x + 2), Math.max(0, Math.floor(y - 2))],
+              [Math.floor(x + w - 2), Math.max(0, Math.floor(y - 2))],
+              [Math.floor(x + 2), Math.min(ch - 1, Math.floor(y + h + 2))],
+              [Math.floor(x + w - 2), Math.min(ch - 1, Math.floor(y + h + 2))],
+              [Math.max(0, Math.floor(x - 3)), Math.floor(y + h / 2)],
+              [Math.min(cw - 1, Math.floor(x + w + 3)), Math.floor(y + h / 2)],
             ];
 
             let rSum = 0,
@@ -954,7 +955,7 @@
                 preview.style.transform = "translateY(-50%)";
                 preview.style.background = bgInfo.hex;
                 preview.style.color = "#" + Number(existingEdit.color || 0).toString(16).padStart(6, "0");
-                preview.style.fontSize = Math.max(10, Math.min(24, (sp.size || 12) * sy)) + "px";
+                preview.style.fontSize = Math.max(6, (sp.size || 12) * sy) + "px";
                 preview.style.fontWeight = existingEdit.is_bold ? "700" : "400";
                 preview.style.fontStyle = existingEdit.is_italic ? "italic" : "normal";
                 preview.style.whiteSpace = "nowrap";
@@ -999,17 +1000,20 @@
                     if (newText !== sp.text) {
                       const cHex = toolColor.value || colorHex;
                       const cNum = parseInt(cHex.replace("#", ""), 16) || 0;
+                      const bgSample = sampleBackgroundColor(bx, by, bw, bh);
+                      const exactSize = Number(sp.size || toolFontSize.value || 12);
                       backendTextEdits.push({
                         page: currentPage,
                         bbox: sp.bbox,
                         origin: sp.origin,
                         new_text: newText,
-                        size: Number(toolFontSize.value || sp.size || 12),
+                        size: exactSize,
                         font: sp.font || "",
                         family: toolFontFamily.value || sp.family || "sans",
                         is_bold: (toolFontWeight.value || "").includes("bold"),
                         is_italic: (toolFontWeight.value || "").includes("italic"),
                         color: cNum,
+                        bg_color: [bgSample.r / 255, bgSample.g / 255, bgSample.b / 255],
                       });
                     }
                     renderOverlayItems();
