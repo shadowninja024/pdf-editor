@@ -734,7 +734,7 @@
               toolFontSize.value = String(nt.fontSize);
               toolFontFamily.value = nt.fontFamily;
               toolFontWeight.value = nt.fontWeight;
-              toolTextInput.value = nt.str;
+              toolTextInput.value = "";
               span.classList.add("active-edit");
 
               statusEl.textContent =
@@ -767,6 +767,7 @@
                     bgHex: bgSample.hex,
                   });
 
+                  toolTextInput.value = "";
                   if (newText.trim().length > 0) {
                     pageItems[currentPage].push({
                       id: "ed_txt_" + Date.now(),
@@ -1053,18 +1054,34 @@
           const color = toolColor.value || "#0f172a";
 
           if (currentTool === "text") {
-            const txt = (toolTextInput.value || "").trim() || "Added Text";
-            pageItems[currentPage].push({
-              id,
-              type: "text",
+            const typedNow = (toolTextInput.value || "").trim();
+            toolTextInput.value = "";
+            openInlineTextEditor(
               x,
               y,
-              text: txt,
+              typedNow,
               fontSize,
               fontFamily,
               fontWeight,
               color,
-            });
+              (entered) => {
+                const finalTxt = (entered || "").trim();
+                if (!finalTxt) return;
+                pageItems[currentPage].push({
+                  id: "txt_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+                  type: "text",
+                  x,
+                  y,
+                  text: finalTxt,
+                  fontSize,
+                  fontFamily,
+                  fontWeight,
+                  color,
+                });
+                renderOverlayItems();
+              }
+            );
+            return;
           } else if (currentTool === "link") {
             const url = (toolLinkInput.value || "").trim() || "https://example.com";
             pageItems[currentPage].push({ id, type: "link", x, y, url, fontSize });
@@ -1303,13 +1320,51 @@
         deletePageBtn.addEventListener("click", deleteCurrentPage);
         document.getElementById("railDelete").addEventListener("click", deleteCurrentPage);
 
-        document.getElementById("railZoomIn").addEventListener("click", async () => {
-          zoomScale = Math.min(1.6, Number((zoomScale + 0.15).toFixed(2)));
+        async function applyZoom(nextScale) {
+          if (!totalPages) return;
+          zoomScale = Math.max(0.65, Math.min(2.2, Number(nextScale.toFixed(2))));
           await renderCurrentPage();
-        });
-        document.getElementById("railZoomOut").addEventListener("click", async () => {
-          zoomScale = Math.max(0.65, Number((zoomScale - 0.15).toFixed(2)));
-          await renderCurrentPage();
+          statusEl.textContent = "Zoom: " + Math.round(zoomScale * 100) + "%.";
+        }
+
+        document.getElementById("railZoomIn").addEventListener("click", () => applyZoom(zoomScale + 0.2));
+        document.getElementById("railZoomOut").addEventListener("click", () => applyZoom(zoomScale - 0.2));
+
+        let pinchStartDist = null;
+        let pinchStartScale = 1.0;
+        function getTouchDistance(touches) {
+          const dx = touches[0].clientX - touches[1].clientX;
+          const dy = touches[0].clientY - touches[1].clientY;
+          return Math.hypot(dx, dy);
+        }
+        sheetContainer.addEventListener(
+          "touchstart",
+          (e) => {
+            if (e.touches && e.touches.length === 2 && totalPages) {
+              pinchStartDist = getTouchDistance(e.touches);
+              pinchStartScale = zoomScale;
+            }
+          },
+          { passive: true }
+        );
+        sheetContainer.addEventListener(
+          "touchmove",
+          (e) => {
+            if (e.touches && e.touches.length === 2 && pinchStartDist && totalPages) {
+              e.preventDefault();
+              const dist = getTouchDistance(e.touches);
+              const ratio = dist / Math.max(1, pinchStartDist);
+              zoomScale = Math.max(0.65, Math.min(2.2, Number((pinchStartScale * ratio).toFixed(2))));
+            }
+          },
+          { passive: false }
+        );
+        sheetContainer.addEventListener("touchend", async (e) => {
+          if (pinchStartDist && (!e.touches || e.touches.length < 2)) {
+            pinchStartDist = null;
+            await renderCurrentPage();
+            statusEl.textContent = "Zoom: " + Math.round(zoomScale * 100) + "%.";
+          }
         });
 
         clearEditsBtn.addEventListener("click", () => {

@@ -802,9 +802,11 @@ textarea.code-editor {
   padding: 16px 56px 24px 14px;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 14px;
   min-height: 420px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 .page-strip-bar {
   width: 100%;
