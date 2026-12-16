@@ -228,3 +228,106 @@
     extractPptxText,
   };
 })();
+
+
+  /* =====================================================================
+     INSTANT CLICK / NAVIGATION FEEDBACK ON EVERY LINK & PAGE OPEN
+     ===================================================================== */
+  (function initPageTransitionLoader() {
+    if (document.getElementById("navLoaderBar")) return;
+
+    const bar = document.createElement("div");
+    bar.id = "navLoaderBar";
+    bar.className = "nav-loader-bar";
+
+    const pill = document.createElement("div");
+    pill.id = "navLoaderPill";
+    pill.className = "nav-loader-pill";
+    pill.innerHTML = '<span class="nav-spinner" aria-hidden="true"></span><span id="navLoaderLabel">Opening page...</span>';
+
+    document.addEventListener("DOMContentLoaded", () => {
+      document.body.appendChild(bar);
+      document.body.appendChild(pill);
+    });
+
+    let progressTimer = null;
+    let currentWidth = 0;
+
+    function startLoader(labelText) {
+      if (!bar.parentNode && document.body) document.body.appendChild(bar);
+      if (!pill.parentNode && document.body) document.body.appendChild(pill);
+
+      const labelEl = document.getElementById("navLoaderLabel");
+      if (labelEl) labelEl.textContent = labelText || "Opening page...";
+
+      clearInterval(progressTimer);
+      currentWidth = 18;
+      bar.style.transition = "none";
+      bar.style.width = currentWidth + "%";
+      bar.classList.add("active");
+      pill.classList.add("active");
+
+      requestAnimationFrame(() => {
+        bar.style.transition = "width 0.35s ease, opacity 0.2s ease";
+        bar.style.width = "42%";
+      });
+
+      progressTimer = setInterval(() => {
+        if (currentWidth < 88) {
+          currentWidth += (88 - currentWidth) * 0.22;
+          bar.style.width = currentWidth.toFixed(1) + "%";
+        }
+      }, 180);
+    }
+
+    function finishLoader() {
+      clearInterval(progressTimer);
+      currentWidth = 100;
+      bar.style.width = "100%";
+      setTimeout(() => {
+        bar.classList.remove("active");
+        pill.classList.remove("active");
+        bar.style.width = "0%";
+      }, 180);
+    }
+
+    // Show immediately on link / button navigation click (including mobile tap)
+    document.addEventListener("click", (e) => {
+      const anchor = e.target.closest("a[href]");
+      if (!anchor) return;
+      const href = anchor.getAttribute("href") || "";
+      if (
+        !href ||
+        href.startsWith("#") ||
+        href.startsWith("mailto:") ||
+        href.startsWith("tel:") ||
+        href.startsWith("javascript:") ||
+        anchor.target === "_blank" ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.shiftKey ||
+        e.altKey
+      ) {
+        return;
+      }
+
+      const titleText =
+        anchor.querySelector("h3")?.textContent?.trim() ||
+        anchor.textContent?.trim() ||
+        "page";
+      startLoader("Opening " + titleText + "...");
+    });
+
+    // Also show on browser back/forward or unload
+    window.addEventListener("beforeunload", () => {
+      startLoader("Opening page...");
+    });
+
+    window.addEventListener("pageshow", () => {
+      finishLoader();
+    });
+
+    window.addEventListener("load", () => {
+      finishLoader();
+    });
+  })();
