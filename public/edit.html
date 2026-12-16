@@ -3,10 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Edit PDF — Free PDF Studio</title>
+    <title>Online PDF Editor — Free PDF Studio</title>
     <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
@@ -23,15 +22,979 @@
         </div>
       </div>
     </nav>
-    <main class="container">
+
+    <main class="container" style="padding-bottom: 70px;">
       <div class="panel">
-        <h1>Edit PDF</h1>
+        <h1>Online PDF Editor</h1>
         <p class="hint">
-          Dedicated Edit PDF page. Ready for page tools (Split/Extract, Delete Pages, Rotate, Watermark/Page Numbers).
+          Edit PDF files in your browser: add text, links, form fields, images, signatures, shapes, annotations, or whiteout, and manage pages.
         </p>
+
+        <input id="editorPdfInput" class="hidden-input" type="file" accept="application/pdf" />
+        <input id="editorImgInput" class="hidden-input" type="file" accept="image/*" />
+
+        <div class="editor-shell">
+          <div class="editor-topbar">
+            <div>
+              <div id="editorFileTitle" class="editor-file-meta">No PDF loaded yet</div>
+              <div id="editorFileSub" class="editor-file-sub">Choose a PDF to start editing on canvas</div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button id="openPdfBtn" type="button" class="btn btn-sm btn-primary">+ Open PDF</button>
+              <button id="clearEditsBtn" type="button" class="btn btn-sm btn-danger" disabled>Clear Page Edits</button>
+            </div>
+          </div>
+
+          <!-- Sejda-style Tool Ribbon -->
+          <div id="sejdaToolbar" class="sejda-toolbar" role="toolbar" aria-label="PDF Editing Tools">
+            <button type="button" class="sejda-tool-btn active" data-tool="select">
+              <span class="sejda-tool-badge">↖</span><span>Select / Move</span>
+            </button>
+            <button type="button" class="sejda-tool-btn" data-tool="text">
+              <span class="sejda-tool-badge">T</span><span>Text</span>
+            </button>
+            <button type="button" class="sejda-tool-btn" data-tool="link">
+              <span class="sejda-tool-badge">🔗</span><span>Links</span>
+            </button>
+            <button type="button" class="sejda-tool-btn" data-tool="form">
+              <span class="sejda-tool-badge">☐</span><span>Forms</span>
+            </button>
+            <button type="button" class="sejda-tool-btn" data-tool="image">
+              <span class="sejda-tool-badge">🖼</span><span>Images</span>
+            </button>
+            <button type="button" class="sejda-tool-btn" data-tool="sign">
+              <span class="sejda-tool-badge">✍</span><span>Sign</span>
+            </button>
+            <button type="button" class="sejda-tool-btn" data-tool="shape">
+              <span class="sejda-tool-badge">◇</span><span>Shapes</span>
+            </button>
+            <button type="button" class="sejda-tool-btn" data-tool="annotate">
+              <span class="sejda-tool-badge">🖍</span><span>Annotate</span>
+            </button>
+            <button type="button" class="sejda-tool-btn" data-tool="whiteout">
+              <span class="sejda-tool-badge">⬜</span><span>Whiteout</span>
+            </button>
+            <button type="button" class="sejda-tool-btn" data-tool="undo">
+              <span class="sejda-tool-badge">↶</span><span>Undo</span>
+            </button>
+            <button type="button" class="sejda-tool-btn" data-tool="find">
+              <span class="sejda-tool-badge">🔍</span><span>Find</span>
+            </button>
+          </div>
+
+          <!-- Dynamic Tool Options Bar -->
+          <div id="sejdaStylebar" class="sejda-stylebar">
+            <label id="optTextWrap">
+              Text:
+              <input id="toolTextInput" type="text" value="Sample Text" style="width:155px;" />
+            </label>
+            <label id="optLinkWrap" style="display:none;">
+              URL:
+              <input id="toolLinkInput" type="text" value="https://example.com" style="width:170px;" />
+            </label>
+            <label id="optFormWrap" style="display:none;">
+              Type:
+              <select id="toolFormType">
+                <option value="text">Text Field</option>
+                <option value="checkbox">Checkbox</option>
+              </select>
+              <input id="toolFormValue" type="text" placeholder="Default text / label" style="width:120px;" />
+            </label>
+            <label id="optShapeWrap" style="display:none;">
+              Shape:
+              <select id="toolShapeType">
+                <option value="rect">Rectangle</option>
+                <option value="circle">Ellipse / Circle</option>
+                <option value="line">Line</option>
+              </select>
+            </label>
+            <label id="optFontSizeWrap">
+              Size:
+              <input id="toolFontSize" type="number" min="8" max="72" value="16" style="width:62px;" />
+            </label>
+            <label id="optColorWrap">
+              Color:
+              <input id="toolColor" type="color" value="#0f172a" />
+            </label>
+            <button id="openSignPadBtn" type="button" class="btn btn-sm">Draw Signature</button>
+            <span id="activeToolHint" style="margin-left:auto; color:var(--muted); font-size:0.76rem;">
+              Active: Select / Move
+            </span>
+          </div>
+
+          <!-- Find Bar (toggled by Find tool) -->
+          <div id="findBar" class="sejda-stylebar" style="display:none; background:#fffbeb;">
+            <label>
+              Find text:
+              <input id="findQueryInput" type="text" placeholder="Search in current PDF..." style="width:170px;" />
+            </label>
+            <button id="findRunBtn" type="button" class="btn btn-sm">Search</button>
+            <span id="findResultText" style="font-size:0.78rem; font-weight:600; color:#92400e;"></span>
+          </div>
+
+          <!-- Main Document Stage -->
+          <div id="editorStage" class="editor-stage">
+            <div class="page-strip-bar">
+              <div class="page-nav-group">
+                <button id="prevPageBtn" type="button" class="btn btn-sm" disabled>‹ Prev</button>
+                <span id="pageIndicator">Page 0 / 0</span>
+                <button id="nextPageBtn" type="button" class="btn btn-sm" disabled>Next ›</button>
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button id="rotatePageBtn" type="button" class="btn btn-sm" disabled>↻ Rotate Page</button>
+                <button id="duplicatePageBtn" type="button" class="btn btn-sm" disabled>⧉ Duplicate</button>
+                <button id="deletePageBtn" type="button" class="btn btn-sm btn-danger" disabled>🗑 Delete Page</button>
+              </div>
+            </div>
+
+            <div id="sheetContainer" class="pdf-sheet-wrap" style="display:none;">
+              <canvas id="pdfRenderCanvas"></canvas>
+              <div id="pdfOverlayLayer" class="pdf-overlay-layer"></div>
+            </div>
+
+            <div class="insert-page-divider">
+              <button id="insertBlankPageBtn" type="button" class="insert-page-btn" disabled>
+                + Insert blank page here
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <p id="editorStatus" class="status"></p>
       </div>
     </main>
-    <script src="/app.js"></script>
 
+    <!-- Right Vertical Floating Strip -->
+    <aside class="right-side-rail" aria-label="Quick Page Controls">
+      <button id="railZoomIn" type="button" class="rail-btn" title="Zoom In">+</button>
+      <button id="railZoomOut" type="button" class="rail-btn" title="Zoom Out">−</button>
+      <button id="railRotate" type="button" class="rail-btn" title="Rotate Page 90°">↻</button>
+      <button id="railInsert" type="button" class="rail-btn" title="Insert Blank Page">+</button>
+      <button id="railDelete" type="button" class="rail-btn" title="Delete Current Page">✕</button>
+    </aside>
+
+    <!-- Bottom Sejda-style Apply Changes Dock -->
+    <div class="apply-dock">
+      <button id="applyChangesBtn" type="button" class="btn-sejda-apply" disabled>
+        Apply changes &gt;
+      </button>
+    </div>
+
+    <!-- Signature Drawing Modal -->
+    <div id="sigModal" class="sig-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sigModalTitle">
+      <div class="sig-modal-card">
+        <h3 id="sigModalTitle" style="margin:0 0 4px;">Draw Your Signature</h3>
+        <p class="hint" style="margin:0;">Sign inside the box below, then tap Use Signature.</p>
+        <canvas id="sigPadCanvas" class="sig-pad-canvas" width="400" height="150"></canvas>
+        <div class="toolbar">
+          <button id="sigUseBtn" type="button" class="btn btn-primary btn-sm">Use Signature</button>
+          <button id="sigClearBtn" type="button" class="btn btn-sm">Clear</button>
+          <button id="sigCloseBtn" type="button" class="btn btn-sm">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="/app.js"></script>
+    <script>
+      (function () {
+        "use strict";
+        const { getPdfLib, downloadPdfBytes, sanitizeAscii } = window.PdfStudio;
+
+        const pdfInput = document.getElementById("editorPdfInput");
+        const imgInput = document.getElementById("editorImgInput");
+        const openPdfBtn = document.getElementById("openPdfBtn");
+        const clearEditsBtn = document.getElementById("clearEditsBtn");
+        const applyChangesBtn = document.getElementById("applyChangesBtn");
+        const statusEl = document.getElementById("editorStatus");
+
+        const fileTitleEl = document.getElementById("editorFileTitle");
+        const fileSubEl = document.getElementById("editorFileSub");
+        const pageIndicatorEl = document.getElementById("pageIndicator");
+        const prevPageBtn = document.getElementById("prevPageBtn");
+        const nextPageBtn = document.getElementById("nextPageBtn");
+        const rotatePageBtn = document.getElementById("rotatePageBtn");
+        const duplicatePageBtn = document.getElementById("duplicatePageBtn");
+        const deletePageBtn = document.getElementById("deletePageBtn");
+        const insertBlankPageBtn = document.getElementById("insertBlankPageBtn");
+
+        const sheetContainer = document.getElementById("sheetContainer");
+        const renderCanvas = document.getElementById("pdfRenderCanvas");
+        const overlayLayer = document.getElementById("pdfOverlayLayer");
+
+        const toolTextInput = document.getElementById("toolTextInput");
+        const toolLinkInput = document.getElementById("toolLinkInput");
+        const toolFormType = document.getElementById("toolFormType");
+        const toolFormValue = document.getElementById("toolFormValue");
+        const toolShapeType = document.getElementById("toolShapeType");
+        const toolFontSize = document.getElementById("toolFontSize");
+        const toolColor = document.getElementById("toolColor");
+        const activeToolHint = document.getElementById("activeToolHint");
+
+        const optLinkWrap = document.getElementById("optLinkWrap");
+        const optFormWrap = document.getElementById("optFormWrap");
+        const optShapeWrap = document.getElementById("optShapeWrap");
+        const findBar = document.getElementById("findBar");
+        const findQueryInput = document.getElementById("findQueryInput");
+        const findRunBtn = document.getElementById("findRunBtn");
+        const findResultText = document.getElementById("findResultText");
+
+        // Signature modal elements
+        const sigModal = document.getElementById("sigModal");
+        const sigPadCanvas = document.getElementById("sigPadCanvas");
+        const openSignPadBtn = document.getElementById("openSignPadBtn");
+        const sigUseBtn = document.getElementById("sigUseBtn");
+        const sigClearBtn = document.getElementById("sigClearBtn");
+        const sigCloseBtn = document.getElementById("sigCloseBtn");
+
+        let currentTool = "select";
+        let zoomScale = 1.0;
+        let pdfDocJs = null;
+        let pdfOriginalBytes = null;
+        let pdfFileName = "document.pdf";
+        let totalPages = 0;
+        let currentPage = 1;
+
+        // pageRotations[pageNum] = 0 | 90 | 180 | 270
+        let pageRotations = {};
+        // extraBlankPages: set of page numbers inserted as blank pages
+        let blankPages = new Set();
+        // pageItems[pageNum] = array of edit objects
+        let pageItems = {};
+        // undoStack: array of snapshots { pageNum, items }
+        let undoStack = [];
+        let selectedItemId = null;
+        let signatureDataUrl = null;
+        let uploadedImageDataUrl = null;
+
+        function hexToRgb01(hex) {
+          const clean = (hex || "#0f172a").replace("#", "");
+          const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
+          const num = parseInt(full, 16) || 0;
+          return {
+            r: ((num >> 16) & 255) / 255,
+            g: ((num >> 8) & 255) / 255,
+            b: (num & 255) / 255,
+          };
+        }
+
+        function ensurePageStore(p) {
+          if (!pageItems[p]) pageItems[p] = [];
+          if (!pageRotations[p]) pageRotations[p] = 0;
+        }
+
+        function pushUndo(p) {
+          ensurePageStore(p);
+          undoStack.push({
+            pageNum: p,
+            items: JSON.parse(JSON.stringify(pageItems[p])),
+          });
+          if (undoStack.length > 40) undoStack.shift();
+        }
+
+        function setActiveTool(tool) {
+          if (tool === "undo") {
+            const snap = undoStack.pop();
+            if (snap) {
+              pageItems[snap.pageNum] = snap.items;
+              if (snap.pageNum === currentPage) renderOverlayItems();
+              statusEl.textContent = "Undid last edit on page " + snap.pageNum + ".";
+            } else {
+              statusEl.textContent = "Nothing left to undo.";
+            }
+            return;
+          }
+
+          if (tool === "find") {
+            findBar.style.display = findBar.style.display === "none" ? "flex" : "none";
+            if (findBar.style.display === "flex") findQueryInput.focus();
+            return;
+          }
+
+          if (tool === "image" && !uploadedImageDataUrl) {
+            imgInput.value = "";
+            imgInput.click();
+          }
+
+          currentTool = tool;
+          document.querySelectorAll(".sejda-tool-btn").forEach((btn) => {
+            btn.classList.toggle("active", btn.dataset.tool === tool);
+          });
+
+          optLinkWrap.style.display = tool === "link" ? "inline-flex" : "none";
+          optFormWrap.style.display = tool === "form" ? "inline-flex" : "none";
+          optShapeWrap.style.display = tool === "shape" ? "inline-flex" : "none";
+
+          overlayLayer.classList.toggle("drawing-mode", tool === "annotate");
+          overlayLayer.classList.toggle("placing-mode", tool !== "select" && tool !== "annotate");
+
+          const labels = {
+            select: "Select / Move",
+            text: "Text (tap page to place)",
+            link: "Links (tap page to place)",
+            form: "Forms (tap page to place)",
+            image: "Images (tap page to place)",
+            sign: "Sign (tap page to place)",
+            shape: "Shapes (tap page to place)",
+            annotate: "Annotate (draw on page)",
+            whiteout: "Whiteout (tap page to cover)",
+          };
+          activeToolHint.textContent = "Active: " + (labels[tool] || tool);
+        }
+
+        document.querySelectorAll(".sejda-tool-btn").forEach((btn) => {
+          btn.addEventListener("click", () => setActiveTool(btn.dataset.tool));
+        });
+
+        openPdfBtn.addEventListener("click", () => {
+          pdfInput.value = "";
+          pdfInput.click();
+        });
+
+        imgInput.addEventListener("change", () => {
+          const f = imgInput.files && imgInput.files[0];
+          if (!f) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            uploadedImageDataUrl = reader.result;
+            statusEl.textContent = "Image '" + f.name + "' ready. Tap the PDF page to place it.";
+          };
+          reader.readAsDataURL(f);
+        });
+
+        pdfInput.addEventListener("change", async () => {
+          const f = pdfInput.files && pdfInput.files[0];
+          if (!f) return;
+          pdfFileName = f.name;
+          statusEl.textContent = "Loading PDF...";
+          try {
+            pdfOriginalBytes = await f.arrayBuffer();
+            if (!window.pdfjsLib) throw new Error("pdf.js not loaded.");
+            pdfDocJs = await pdfjsLib.getDocument({ data: pdfOriginalBytes.slice(0) }).promise;
+            totalPages = pdfDocJs.numPages;
+            currentPage = 1;
+            pageRotations = {};
+            blankPages = new Set();
+            pageItems = {};
+            undoStack = [];
+            selectedItemId = null;
+
+            fileTitleEl.textContent = pdfFileName;
+            fileSubEl.textContent = totalPages + " page(s) loaded";
+            sheetContainer.style.display = "block";
+            updateActionStates();
+            await renderCurrentPage();
+            statusEl.textContent = "Ready. Choose any tool above and click on the page.";
+          } catch (err) {
+            statusEl.textContent = "Error loading PDF: " + (err.message || err);
+          }
+        });
+
+        function updateActionStates() {
+          const ready = totalPages > 0;
+          prevPageBtn.disabled = !ready || currentPage <= 1;
+          nextPageBtn.disabled = !ready || currentPage >= totalPages;
+          rotatePageBtn.disabled = !ready;
+          duplicatePageBtn.disabled = !ready;
+          deletePageBtn.disabled = !ready || totalPages <= 1;
+          insertBlankPageBtn.disabled = !ready;
+          clearEditsBtn.disabled = !ready;
+          applyChangesBtn.disabled = !ready;
+          pageIndicatorEl.textContent = ready ? "Page " + currentPage + " / " + totalPages : "Page 0 / 0";
+        }
+
+        async function renderCurrentPage() {
+          if (!totalPages) return;
+          ensurePageStore(currentPage);
+          updateActionStates();
+
+          const rot = pageRotations[currentPage] || 0;
+          const ctx = renderCanvas.getContext("2d");
+
+          if (blankPages.has(currentPage)) {
+            const baseW = 595 * zoomScale;
+            const baseH = 842 * zoomScale;
+            const swap = rot === 90 || rot === 270;
+            renderCanvas.width = Math.floor(swap ? baseH : baseW);
+            renderCanvas.height = Math.floor(swap ? baseW : baseH);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, renderCanvas.width, renderCanvas.height);
+          } else if (pdfDocJs) {
+            const page = await pdfDocJs.getPage(currentPage);
+            const vp = page.getViewport({ scale: 1.15 * zoomScale, rotation: rot });
+            renderCanvas.width = Math.max(1, Math.floor(vp.width));
+            renderCanvas.height = Math.max(1, Math.floor(vp.height));
+            await page.render({ canvasContext: ctx, viewport: vp }).promise;
+          }
+
+          overlayLayer.style.width = renderCanvas.width + "px";
+          overlayLayer.style.height = renderCanvas.height + "px";
+          renderOverlayItems();
+        }
+
+        function renderOverlayItems() {
+          overlayLayer.innerHTML = "";
+          ensurePageStore(currentPage);
+          const list = pageItems[currentPage];
+
+          list.forEach((item) => {
+            const el = document.createElement("div");
+            el.className = "doc-item" + (item.id === selectedItemId ? " selected" : "");
+            el.style.left = item.x + "px";
+            el.style.top = item.y + "px";
+
+            if (item.type === "text") {
+              el.style.fontSize = item.fontSize + "px";
+              el.style.fontWeight = "700";
+              el.style.color = item.color;
+              el.style.background = "rgba(255,255,255,0.65)";
+              el.style.padding = "2px 6px";
+              el.textContent = item.text;
+            } else if (item.type === "link") {
+              el.style.fontSize = item.fontSize + "px";
+              el.style.color = "#2563eb";
+              el.style.textDecoration = "underline";
+              el.style.background = "rgba(239,246,255,0.8)";
+              el.style.padding = "2px 6px";
+              el.textContent = "🔗 " + item.url;
+            } else if (item.type === "form") {
+              el.style.padding = "4px 8px";
+              el.style.borderRadius = "5px";
+              el.style.border = "1.5px solid #475569";
+              el.style.background = "#ffffff";
+              el.style.fontSize = "13px";
+              el.textContent =
+                item.formType === "checkbox"
+                  ? (item.checked ? "☑ " : "☐ ") + (item.value || "Option")
+                  : "[ " + (item.value || "Field") + " ]";
+            } else if (item.type === "image" || item.type === "sign") {
+              const img = document.createElement("img");
+              img.src = item.src;
+              img.style.width = (item.width || (item.type === "sign" ? 150 : 140)) + "px";
+              img.style.height = "auto";
+              img.style.display = "block";
+              img.style.pointerEvents = "none";
+              el.appendChild(img);
+            } else if (item.type === "shape") {
+              el.style.width = (item.width || 110) + "px";
+              el.style.height = (item.height || 64) + "px";
+              if (item.shapeType === "circle") {
+                el.style.borderRadius = "50%";
+                el.style.border = "2.5px solid " + item.color;
+              } else if (item.shapeType === "line") {
+                el.style.height = "4px";
+                el.style.background = item.color;
+              } else {
+                el.style.border = "2.5px solid " + item.color;
+              }
+            } else if (item.type === "whiteout") {
+              el.style.width = (item.width || 140) + "px";
+              el.style.height = (item.height || 28) + "px";
+              el.style.background = "#ffffff";
+              el.style.border = "1px solid #e2e8f0";
+            } else if (item.type === "stroke") {
+              const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+              svg.setAttribute("width", String(item.w));
+              svg.setAttribute("height", String(item.h));
+              svg.style.display = "block";
+              const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+              path.setAttribute("d", item.d);
+              path.setAttribute("fill", "none");
+              path.setAttribute("stroke", item.color);
+              path.setAttribute("stroke-width", "3");
+              path.setAttribute("stroke-linecap", "round");
+              svg.appendChild(path);
+              el.appendChild(svg);
+            }
+
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "doc-item-delete";
+            delBtn.textContent = "×";
+            delBtn.title = "Delete item";
+            delBtn.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              pushUndo(currentPage);
+              pageItems[currentPage] = pageItems[currentPage].filter((x) => x.id !== item.id);
+              if (selectedItemId === item.id) selectedItemId = null;
+              renderOverlayItems();
+            });
+            el.appendChild(delBtn);
+
+            // Dragging an existing item
+            el.addEventListener("pointerdown", (ev) => {
+              if (ev.target === delBtn) return;
+              ev.stopPropagation();
+              selectedItemId = item.id;
+              renderOverlayItems();
+
+              const startX = ev.clientX;
+              const startY = ev.clientY;
+              const origX = item.x;
+              const origY = item.y;
+              pushUndo(currentPage);
+
+              function onMove(moveEv) {
+                item.x = Math.max(0, origX + (moveEv.clientX - startX));
+                item.y = Math.max(0, origY + (moveEv.clientY - startY));
+                el.style.left = item.x + "px";
+                el.style.top = item.y + "px";
+              }
+              function onUp() {
+                window.removeEventListener("pointermove", onMove);
+                window.removeEventListener("pointerup", onUp);
+              }
+              window.addEventListener("pointermove", onMove);
+              window.addEventListener("pointerup", onUp);
+            });
+
+            overlayLayer.appendChild(el);
+          });
+        }
+
+        // Freehand Annotate drawing
+        let drawStroke = null;
+        overlayLayer.addEventListener("pointerdown", (e) => {
+          if (!totalPages || e.target !== overlayLayer) return;
+          const rect = overlayLayer.getBoundingClientRect();
+          const x = Math.round(e.clientX - rect.left);
+          const y = Math.round(e.clientY - rect.top);
+
+          if (currentTool === "select") {
+            selectedItemId = null;
+            renderOverlayItems();
+            return;
+          }
+
+          pushUndo(currentPage);
+
+          if (currentTool === "annotate") {
+            drawStroke = {
+              points: [{ x, y }],
+              color: toolColor.value || "#ef4444",
+            };
+            return;
+          }
+
+          const id = "item_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+          const fontSize = Math.max(8, Math.min(72, Number(toolFontSize.value || 16)));
+          const color = toolColor.value || "#0f172a";
+
+          if (currentTool === "text") {
+            const txt = (toolTextInput.value || "").trim() || "Added Text";
+            pageItems[currentPage].push({ id, type: "text", x, y, text: txt, fontSize, color });
+          } else if (currentTool === "link") {
+            const url = (toolLinkInput.value || "").trim() || "https://example.com";
+            pageItems[currentPage].push({ id, type: "link", x, y, url, fontSize });
+          } else if (currentTool === "form") {
+            pageItems[currentPage].push({
+              id,
+              type: "form",
+              x,
+              y,
+              formType: toolFormType.value || "text",
+              value: toolFormValue.value || "",
+              checked: false,
+            });
+          } else if (currentTool === "image") {
+            if (!uploadedImageDataUrl) {
+              imgInput.value = "";
+              imgInput.click();
+              return;
+            }
+            pageItems[currentPage].push({
+              id,
+              type: "image",
+              x,
+              y,
+              src: uploadedImageDataUrl,
+              width: 140,
+            });
+          } else if (currentTool === "sign") {
+            if (!signatureDataUrl) {
+              sigModal.classList.add("open");
+              return;
+            }
+            pageItems[currentPage].push({
+              id,
+              type: "sign",
+              x,
+              y,
+              src: signatureDataUrl,
+              width: 150,
+            });
+          } else if (currentTool === "shape") {
+            pageItems[currentPage].push({
+              id,
+              type: "shape",
+              x,
+              y,
+              shapeType: toolShapeType.value || "rect",
+              color,
+              width: 110,
+              height: 64,
+            });
+          } else if (currentTool === "whiteout") {
+            pageItems[currentPage].push({
+              id,
+              type: "whiteout",
+              x,
+              y,
+              width: 150,
+              height: 28,
+            });
+          }
+
+          selectedItemId = id;
+          renderOverlayItems();
+        });
+
+        window.addEventListener("pointermove", (e) => {
+          if (!drawStroke) return;
+          const rect = overlayLayer.getBoundingClientRect();
+          const x = Math.max(0, Math.round(e.clientX - rect.left));
+          const y = Math.max(0, Math.round(e.clientY - rect.top));
+          drawStroke.points.push({ x, y });
+        });
+
+        window.addEventListener("pointerup", () => {
+          if (!drawStroke) return;
+          const pts = drawStroke.points;
+          if (pts.length > 1) {
+            const minX = Math.min(...pts.map((p) => p.x));
+            const minY = Math.min(...pts.map((p) => p.y));
+            const maxX = Math.max(...pts.map((p) => p.x));
+            const maxY = Math.max(...pts.map((p) => p.y));
+            const pad = 6;
+            const d = pts
+              .map((p, idx) => (idx === 0 ? "M" : "L") + " " + (p.x - minX + pad) + " " + (p.y - minY + pad))
+              .join(" ");
+            pageItems[currentPage].push({
+              id: "stroke_" + Date.now(),
+              type: "stroke",
+              x: Math.max(0, minX - pad),
+              y: Math.max(0, minY - pad),
+              w: Math.max(20, maxX - minX + pad * 2),
+              h: Math.max(20, maxY - minY + pad * 2),
+              d,
+              color: drawStroke.color,
+            });
+            renderOverlayItems();
+          }
+          drawStroke = null;
+        });
+
+        // Signature Pad Logic
+        const sigCtx = sigPadCanvas.getContext("2d");
+        let isSigning = false;
+        sigCtx.lineWidth = 3;
+        sigCtx.lineCap = "round";
+        sigCtx.strokeStyle = "#0f172a";
+
+        function getSigPos(e) {
+          const r = sigPadCanvas.getBoundingClientRect();
+          return {
+            x: ((e.clientX - r.left) / r.width) * sigPadCanvas.width,
+            y: ((e.clientY - r.top) / r.height) * sigPadCanvas.height,
+          };
+        }
+        sigPadCanvas.addEventListener("pointerdown", (e) => {
+          isSigning = true;
+          const pos = getSigPos(e);
+          sigCtx.beginPath();
+          sigCtx.moveTo(pos.x, pos.y);
+        });
+        sigPadCanvas.addEventListener("pointermove", (e) => {
+          if (!isSigning) return;
+          const pos = getSigPos(e);
+          sigCtx.lineTo(pos.x, pos.y);
+          sigCtx.stroke();
+        });
+        window.addEventListener("pointerup", () => {
+          isSigning = false;
+        });
+
+        openSignPadBtn.addEventListener("click", () => sigModal.classList.add("open"));
+        sigClearBtn.addEventListener("click", () => {
+          sigCtx.clearRect(0, 0, sigPadCanvas.width, sigPadCanvas.height);
+        });
+        sigCloseBtn.addEventListener("click", () => sigModal.classList.remove("open"));
+        sigUseBtn.addEventListener("click", () => {
+          signatureDataUrl = sigPadCanvas.toDataURL("image/png");
+          sigModal.classList.remove("open");
+          setActiveTool("sign");
+          statusEl.textContent = "Signature saved. Tap on the page where you want to sign.";
+        });
+
+        // Page Operations & Zoom
+        prevPageBtn.addEventListener("click", async () => {
+          if (currentPage > 1) {
+            currentPage--;
+            await renderCurrentPage();
+          }
+        });
+        nextPageBtn.addEventListener("click", async () => {
+          if (currentPage < totalPages) {
+            currentPage++;
+            await renderCurrentPage();
+          }
+        });
+
+        async function rotateCurrentPage() {
+          if (!totalPages) return;
+          ensurePageStore(currentPage);
+          pageRotations[currentPage] = ((pageRotations[currentPage] || 0) + 90) % 360;
+          await renderCurrentPage();
+        }
+        rotatePageBtn.addEventListener("click", rotateCurrentPage);
+        document.getElementById("railRotate").addEventListener("click", rotateCurrentPage);
+
+        async function insertBlankPageAfterCurrent() {
+          if (!totalPages) return;
+          const insertAt = currentPage + 1;
+          const nextItems = {};
+          const nextRot = {};
+          const nextBlank = new Set();
+
+          for (let p = 1; p <= totalPages + 1; p++) {
+            if (p < insertAt) {
+              nextItems[p] = pageItems[p] || [];
+              nextRot[p] = pageRotations[p] || 0;
+              if (blankPages.has(p)) nextBlank.add(p);
+            } else if (p === insertAt) {
+              nextItems[p] = [];
+              nextRot[p] = 0;
+              nextBlank.add(p);
+            } else {
+              nextItems[p] = pageItems[p - 1] || [];
+              nextRot[p] = pageRotations[p - 1] || 0;
+              if (blankPages.has(p - 1)) nextBlank.add(p);
+            }
+          }
+
+          pageItems = nextItems;
+          pageRotations = nextRot;
+          blankPages = nextBlank;
+          totalPages += 1;
+          currentPage = insertAt;
+          await renderCurrentPage();
+          statusEl.textContent = "Inserted blank page at page " + insertAt + ".";
+        }
+        insertBlankPageBtn.addEventListener("click", insertBlankPageAfterCurrent);
+        document.getElementById("railInsert").addEventListener("click", insertBlankPageAfterCurrent);
+
+        duplicatePageBtn.addEventListener("click", async () => {
+          if (!totalPages) return;
+          ensurePageStore(currentPage);
+          const copyOfItems = JSON.parse(JSON.stringify(pageItems[currentPage]));
+          await insertBlankPageAfterCurrent();
+          pageItems[currentPage] = copyOfItems;
+          renderOverlayItems();
+          statusEl.textContent = "Duplicated page edits onto page " + currentPage + ".";
+        });
+
+        async function deleteCurrentPage() {
+          if (totalPages <= 1) return;
+          const nextItems = {};
+          const nextRot = {};
+          const nextBlank = new Set();
+          let targetIdx = 1;
+          for (let p = 1; p <= totalPages; p++) {
+            if (p === currentPage) continue;
+            nextItems[targetIdx] = pageItems[p] || [];
+            nextRot[targetIdx] = pageRotations[p] || 0;
+            if (blankPages.has(p)) nextBlank.add(targetIdx);
+            targetIdx++;
+          }
+          pageItems = nextItems;
+          pageRotations = nextRot;
+          blankPages = nextBlank;
+          totalPages -= 1;
+          currentPage = Math.min(currentPage, totalPages);
+          await renderCurrentPage();
+          statusEl.textContent = "Deleted page.";
+        }
+        deletePageBtn.addEventListener("click", deleteCurrentPage);
+        document.getElementById("railDelete").addEventListener("click", deleteCurrentPage);
+
+        document.getElementById("railZoomIn").addEventListener("click", async () => {
+          zoomScale = Math.min(1.6, Number((zoomScale + 0.15).toFixed(2)));
+          await renderCurrentPage();
+        });
+        document.getElementById("railZoomOut").addEventListener("click", async () => {
+          zoomScale = Math.max(0.65, Number((zoomScale - 0.15).toFixed(2)));
+          await renderCurrentPage();
+        });
+
+        clearEditsBtn.addEventListener("click", () => {
+          if (!totalPages) return;
+          pushUndo(currentPage);
+          pageItems[currentPage] = [];
+          selectedItemId = null;
+          renderOverlayItems();
+          statusEl.textContent = "Cleared overlays on page " + currentPage + ".";
+        });
+
+        // Search text across PDF pages
+        findRunBtn.addEventListener("click", async () => {
+          const q = (findQueryInput.value || "").trim().toLowerCase();
+          if (!q || !pdfDocJs) {
+            findResultText.textContent = "Enter a search word.";
+            return;
+          }
+          const matches = [];
+          for (let p = 1; p <= pdfDocJs.numPages; p++) {
+            const pg = await pdfDocJs.getPage(p);
+            const tc = await pg.getTextContent();
+            const txt = tc.items.map((i) => i.str).join(" ").toLowerCase();
+            if (txt.includes(q)) matches.push(p);
+          }
+          if (matches.length) {
+            findResultText.textContent = "Found on page(s): " + matches.join(", ");
+            currentPage = matches[0];
+            await renderCurrentPage();
+          } else {
+            findResultText.textContent = "No matches found.";
+          }
+        });
+
+        // Apply changes -> bake overlays & rotations into downloadable PDF
+        applyChangesBtn.addEventListener("click", async () => {
+          if (!totalPages) return;
+          applyChangesBtn.disabled = true;
+          statusEl.textContent = "Applying changes and generating PDF...";
+
+          try {
+            const { PDFDocument, StandardFonts, rgb, degrees } = getPdfLib();
+            const outDoc = await PDFDocument.create();
+            const font = await outDoc.embedFont(StandardFonts.HelveticaBold);
+
+            const srcDoc = pdfOriginalBytes ? await PDFDocument.load(pdfOriginalBytes.slice(0)) : null;
+
+            for (let p = 1; p <= totalPages; p++) {
+              let page;
+              if (srcDoc && !blankPages.has(p) && p <= srcDoc.getPageCount()) {
+                const [copied] = await outDoc.copyPages(srcDoc, [p - 1]);
+                page = outDoc.addPage(copied);
+              } else {
+                page = outDoc.addPage([595.28, 841.89]);
+              }
+
+              const rot = pageRotations[p] || 0;
+              if (rot) {
+                page.setRotation(degrees(rot));
+              }
+
+              const { width: pdfW, height: pdfH } = page.getSize();
+              const scaleX = pdfW / Math.max(1, renderCanvas.width);
+              const scaleY = pdfH / Math.max(1, renderCanvas.height);
+
+              const items = pageItems[p] || [];
+              for (const item of items) {
+                const px = item.x * scaleX;
+                const pyFromTop = item.y * scaleY;
+                const c = hexToRgb01(item.color || "#0f172a");
+                const pdfColor = rgb(c.r, c.g, c.b);
+
+                if (item.type === "text") {
+                  const sz = Math.max(8, (item.fontSize || 16) * scaleY);
+                  page.drawText(sanitizeAscii(item.text), {
+                    x: px,
+                    y: pdfH - pyFromTop - sz,
+                    size: sz,
+                    font,
+                    color: pdfColor,
+                  });
+                } else if (item.type === "link") {
+                  const sz = Math.max(8, (item.fontSize || 14) * scaleY);
+                  page.drawText(sanitizeAscii(item.url), {
+                    x: px,
+                    y: pdfH - pyFromTop - sz,
+                    size: sz,
+                    font,
+                    color: rgb(0.14, 0.39, 0.92),
+                  });
+                } else if (item.type === "form") {
+                  const label =
+                    item.formType === "checkbox"
+                      ? (item.checked ? "[X] " : "[ ] ") + sanitizeAscii(item.value)
+                      : sanitizeAscii(item.value || "Field");
+                  page.drawRectangle({
+                    x: px,
+                    y: pdfH - pyFromTop - 18,
+                    width: Math.max(40, label.length * 7),
+                    height: 18,
+                    borderColor: rgb(0.3, 0.35, 0.45),
+                    borderWidth: 1,
+                    color: rgb(1, 1, 1),
+                  });
+                  page.drawText(label, {
+                    x: px + 4,
+                    y: pdfH - pyFromTop - 13,
+                    size: 10,
+                    font,
+                    color: rgb(0.06, 0.09, 0.16),
+                  });
+                } else if (item.type === "whiteout") {
+                  const ww = (item.width || 150) * scaleX;
+                  const wh = (item.height || 28) * scaleY;
+                  page.drawRectangle({
+                    x: px,
+                    y: pdfH - pyFromTop - wh,
+                    width: ww,
+                    height: wh,
+                    color: rgb(1, 1, 1),
+                  });
+                } else if (item.type === "shape") {
+                  const sw = (item.width || 110) * scaleX;
+                  const sh = (item.height || 64) * scaleY;
+                  if (item.shapeType === "line") {
+                    page.drawLine({
+                      start: { x: px, y: pdfH - pyFromTop },
+                      end: { x: px + sw, y: pdfH - pyFromTop },
+                      thickness: 2.5,
+                      color: pdfColor,
+                    });
+                  } else {
+                    page.drawRectangle({
+                      x: px,
+                      y: pdfH - pyFromTop - sh,
+                      width: sw,
+                      height: sh,
+                      borderColor: pdfColor,
+                      borderWidth: 2,
+                    });
+                  }
+                } else if ((item.type === "image" || item.type === "sign") && item.src) {
+                  try {
+                    const res = await fetch(item.src);
+                    const imgBytes = new Uint8Array(await res.arrayBuffer());
+                    const isPng = item.src.startsWith("data:image/png");
+                    const embedded = isPng ? await outDoc.embedPng(imgBytes) : await outDoc.embedJpg(imgBytes);
+                    const dw = (item.width || 140) * scaleX;
+                    const aspect = embedded.height / Math.max(1, embedded.width);
+                    const dh = dw * aspect;
+                    page.drawImage(embedded, {
+                      x: px,
+                      y: pdfH - pyFromTop - dh,
+                      width: dw,
+                      height: dh,
+                    });
+                  } catch (_) {}
+                }
+              }
+            }
+
+            const saved = await outDoc.save();
+            const outName = "edited-" + (pdfFileName || "document.pdf");
+            downloadPdfBytes(saved, outName);
+            statusEl.textContent = "Applied changes! Downloaded " + outName + ".";
+          } catch (err) {
+            statusEl.textContent = "Error applying changes: " + (err.message || err);
+          } finally {
+            applyChangesBtn.disabled = totalPages === 0;
+          }
+        });
+      })();
+    </script>
   </body>
 </html>
