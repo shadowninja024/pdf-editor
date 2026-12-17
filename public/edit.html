@@ -686,7 +686,7 @@
             box.appendChild(u);
           }
           box.addEventListener("click", (e) => {
-            if (!editable) return;
+            if (!editable || multi || performance.now() < multiUntil) return;
             e.stopPropagation();
             openSegEditor(pg, r);
           });
@@ -1093,16 +1093,43 @@
         /* ----------------------------------------- POINTER: blank-page actions */
         function isBlank(e) { return e.target === overlay || e.target === itemsLayer; }
 
-        overlay.addEventListener("pointerdown", (e) => {
-          if (!S.pages.length || !isBlank(e)) return;
-          finishEditingSync();
-          const p = evToPt(e);
-          const tool = S.tool;
+        /* Taps are decided on pointer RELEASE: one finger, short, no movement, and no second
+           finger at any point. A pinch-zoom therefore never adds text / signatures / etc. */
+        const ptrs = new Set();
+        let multi = false, multiUntil = 0, tap = null;
 
+        overlay.addEventListener("pointerdown", (e) => {
+          ptrs.add(e.pointerId);
+          if (ptrs.size > 1) { multi = true; tap = null; return; } // second finger = pinch
+          multi = false;
+          if (!S.pages.length || !isBlank(e)) { tap = null; return; }
+          finishEditingSync();
+          if (["annotate", "whiteout", "shape", "link"].includes(S.tool)) {
+            const p = evToPt(e);
+            if (S.tool === "annotate") startStroke(e, p); else startDragCreate(e, p, S.tool);
+            tap = null; return;
+          }
+          tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+        });
+        overlay.addEventListener("pointermove", (e) => {
+          if (tap && e.pointerId === tap.id && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 10) tap.moved = true;
+        });
+        function endPointer(e, released) {
+          ptrs.delete(e.pointerId);
+          if (ptrs.size === 0 && multi) multiUntil = performance.now() + 450;
+          if (!tap || e.pointerId !== tap.id) return;
+          const t = tap; tap = null;
+          const now = performance.now();
+          if (!released || multi || t.moved || now < multiUntil || now - t.t > 700) return;
+          doTap(evToPt(e));
+        }
+        overlay.addEventListener("pointerup", (e) => endPointer(e, true));
+        overlay.addEventListener("pointercancel", (e) => endPointer(e, false));
+
+        function doTap(p) {
+          const tool = S.tool;
           if (tool === "select") { S.selected = null; S.selectedImg = null; renderOverlay(); return; }
           if (tool === "text") { newTextAt(p); return; }
-          if (tool === "annotate") { startStroke(e, p); return; }
-          if (tool === "whiteout" || tool === "shape" || tool === "link") { startDragCreate(e, p, tool); return; }
           if (tool === "image") {
             if (!S.pendingImage) { imgInput.value = ""; imgInput.click(); return; }
             placeAsset("image", S.pendingImage, p, 140); return;
@@ -1117,7 +1144,7 @@
               ? { id: uid("it"), type: "form", formType: "checkbox", x: p.x - 8, y: p.y - 8, w: 16, h: 16, value: "" }
               : { id: uid("it"), type: "form", formType: "text", x: p.x, y: p.y - 11, w: 150, h: 22, value: toolFormValue.value || "" });
           }
-        });
+        }
 
         function newTextAt(p) {
           const st = readControls();
@@ -1138,12 +1165,14 @@
           let p1 = p0;
           const box = () => ({ x: Math.min(p0.x, p1.x), y: Math.min(p0.y, p1.y), w: Math.abs(p1.x - p0.x), h: Math.abs(p1.y - p0.y) });
           const mv = (ev) => {
+            if (multi) return;
             p1 = evToPt(ev); const b = box();
             prev.style.left = px(b.x); prev.style.top = px(b.y); prev.style.width = px(b.w); prev.style.height = px(b.h);
           };
           const up = () => {
             overlay.removeEventListener("pointermove", mv); overlay.removeEventListener("pointerup", up); overlay.removeEventListener("pointercancel", up);
             prev.remove();
+            if (multi || performance.now() < multiUntil) return; // pinch, not a drawing
             let b = box(); const tiny = b.w < 6 && b.h < 6;
             const color = toolColor.value || "#0f172a";
             if (tool === "whiteout") {
@@ -1173,11 +1202,11 @@
           pl.setAttribute("fill", "none"); pl.setAttribute("stroke", color); pl.setAttribute("stroke-width", String(2.5 * S.scale)); pl.setAttribute("stroke-linecap", "round"); pl.setAttribute("stroke-linejoin", "round");
           svg.appendChild(pl); itemsLayer.appendChild(svg);
           const draw = () => pl.setAttribute("points", pts.map((q) => q[0] * S.scale + "," + q[1] * S.scale).join(" "));
-          const mv = (ev) => { const p = evToPt(ev); pts.push([p.x, p.y]); draw(); };
+          const mv = (ev) => { if (multi) return; const p = evToPt(ev); pts.push([p.x, p.y]); draw(); };
           const up = () => {
             overlay.removeEventListener("pointermove", mv); overlay.removeEventListener("pointerup", up); overlay.removeEventListener("pointercancel", up);
             svg.remove();
-            if (pts.length < 2) return;
+            if (multi || performance.now() < multiUntil || pts.length < 2) return;
             const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
             const minX = Math.min(...xs), minY = Math.min(...ys);
             const w = Math.max(...xs) - minX, h = Math.max(...ys) - minY;
