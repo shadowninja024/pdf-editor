@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Organize PDF — Free PDF Studio</title>
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700&family=Orbitron:wght@600;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/style.css" />
+    <style>
+      .hidden { display:none !important; }
+      .tg { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:12px; margin-top:14px; }
+      .tc { position:relative; border:1px solid var(--border); border-radius:12px; padding:8px; background:linear-gradient(160deg,rgba(40,10,24,.85),rgba(16,4,11,.92)); text-align:center; transition:.2s; cursor:pointer; }
+      .tc:hover { border-color:var(--accent); box-shadow:0 0 18px rgba(255,31,87,.35); transform:translateY(-2px); }
+      .tc.sel { border-color:#ff5b83; box-shadow:0 0 0 1px #ff5b83, 0 0 22px rgba(255,31,87,.55); }
+      .tc.del { opacity:.35; }
+      .tc .th { height:150px; display:flex; align-items:center; justify-content:center; background:#14060c; border-radius:8px; overflow:hidden; }
+      .tc .th img { max-width:100%; max-height:100%; background:#fff; transition:transform .25s; }
+      .tc .pn { font-size:.78rem; font-weight:700; margin-top:6px; color:var(--muted); }
+      .tc .ck { position:absolute; top:6px; left:6px; width:22px; height:22px; border-radius:6px; border:1px solid var(--accent-border); background:rgba(0,0,0,.6); color:#fff; display:flex; align-items:center; justify-content:center; font-size:14px; }
+      .tc.sel .ck { background:#ff1f57; box-shadow:0 0 10px #ff1f57; }
+      .tc .row { display:flex; gap:4px; justify-content:center; margin-top:6px; }
+      .tc .row button { flex:1; padding:4px 0; border-radius:7px; border:1px solid var(--border); background:rgba(255,31,87,.08); color:#fff; cursor:pointer; font-size:.8rem; }
+      .tc .row button:hover { background:var(--accent-soft); border-color:var(--accent); }
+      .bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:14px; }
+      .bar input[type=text], .bar input[type=number], .bar select { padding:9px 12px; }
+      .lab { font-size:.78rem; color:var(--muted); display:flex; flex-direction:column; gap:4px; }
+      .pv { margin:16px auto 0; max-width:520px; background:#fff; border-radius:8px; box-shadow:0 0 0 1px rgba(255,31,87,.5),0 14px 40px rgba(0,0,0,.7),0 0 30px rgba(255,31,87,.25); }
+      .pv img { display:block; width:100%; }
+    </style>
+  </head>
+  <body>
+    <nav class="topbar" aria-label="Primary Navigation">
+      <div class="topbar-inner">
+        <a href="/merge.html" class="brand"><span class="brand-badge">PDF</span><span>Free PDF Studio</span></a>
+        <div class="nav-menu">
+          <a href="/merge.html" class="nav-link">Merge</a>
+          <a href="/compress.html" class="nav-link">Compress</a>
+          <a href="/organize.html" class="nav-link active">Organize</a>
+          <a href="/split.html" class="nav-link">Split</a>
+          <a href="/stamp.html" class="nav-link">Watermark</a>
+          <a href="/convert.html" class="nav-link">Convert</a>
+          <a href="/edit.html" class="nav-link">Edit</a>
+        </div>
+      </div>
+    </nav>
+    <main class="container">
+      <div class="panel">
+        <h1>Organize Pages</h1>
+        <p class="hint">Reorder, rotate or delete pages, then save a new PDF. Drag a page, or use the ◀ ▶ buttons.</p>
+        <input id="fileIn" class="hidden-input" type="file" accept="application/pdf" />
+        <div id="up"><div id="drop" class="drop-zone" tabindex="0" role="button"><div class="drop-zone-title">⚡ Drop your PDF here</div><div class="drop-zone-sub">or click to browse &middot; processed locally in your browser</div></div></div>
+        <div id="work" class="hidden">
+          <div class="bar">
+            <button id="rotAll" class="btn btn-sm" type="button">↻ Rotate all</button>
+            <button id="rev" class="btn btn-sm" type="button">⇅ Reverse order</button>
+            <button id="restore" class="btn btn-sm" type="button">Restore deleted</button>
+            <button id="chg" class="btn btn-sm" type="button">Change file</button>
+          </div>
+          <div id="grid" class="tg"></div>
+          <div class="toolbar"><button id="save" class="btn btn-primary" type="button">Save organized PDF</button></div>
+        </div>
+        <p id="msg" class="status"></p>
+      </div>
+    </main>
+    <script src="/app.js"></script>
+    <script>
+(function(){
+"use strict";
+const $=(id)=>document.getElementById(id);
+const {getPdfLib,downloadPdfBytes,triggerDownloadBlob}=window.PdfStudio;
+let F=null; // {name,bytes,pages,pdfjs}
+const u8=(b)=>b.slice(0);
+const setMsg=(t)=>{$("msg").textContent=t;};
+async function thumb(n,w){const p=await F.pdfjs.getPage(n);const b=p.getViewport({scale:1});const v=p.getViewport({scale:(w||160)/b.width});const c=document.createElement("canvas");c.width=Math.round(v.width);c.height=Math.round(v.height);const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);await p.render({canvasContext:x,viewport:v}).promise;const u=c.toDataURL("image/jpeg",.8);c.width=c.height=0;return u;}
+async function open(file){
+  if(!file)return;
+  if(!/\.pdf$/i.test(file.name)&&!/pdf$/i.test(file.type)){alert("Please choose a PDF file.");return;}
+  try{
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    const pdfjs=await pdfjsLib.getDocument({data:u8(bytes)}).promise;
+    F={name:file.name,bytes,pages:pdfjs.numPages,pdfjs};
+    $("up").classList.add("hidden");$("work").classList.remove("hidden");
+    await onLoaded();
+  }catch(e){F=null;alert("Could not read this PDF (it may be password-protected).");}
+}
+const drop=$("drop");
+drop.addEventListener("click",()=>{$("fileIn").value="";$("fileIn").click();});
+["dragenter","dragover"].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add("dragover");}));
+["dragleave","drop"].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove("dragover");}));
+drop.addEventListener("drop",e=>open(e.dataTransfer.files[0]));
+$("fileIn").addEventListener("change",e=>open(e.target.files[0]));
+function reset(){F=null;$("work").classList.add("hidden");$("up").classList.remove("hidden");setMsg("");}
+
+let items=[],dragI=-1;
+function render(){const g=$("grid");g.innerHTML="";items.forEach((it,i)=>{const d=document.createElement("div");d.className="tc"+(it.del?" del":"");d.draggable=true;
+  d.innerHTML='<div class="th"><img src="'+it.url+'" style="transform:rotate('+it.rot+'deg)"></div><div class="pn">#'+(i+1)+' · orig '+it.n+'</div><div class="row"><button data-a="l" title="Move earlier">◀</button><button data-a="rl" title="Rotate left">↺</button><button data-a="rr" title="Rotate right">↻</button><button data-a="d" title="Delete">'+(it.del?"↩":"🗑")+'</button><button data-a="r" title="Move later">▶</button></div>';
+  d.querySelectorAll("button").forEach(b=>b.onclick=(e)=>{e.stopPropagation();const a=b.dataset.a;if(a==="l"&&i>0){[items[i-1],items[i]]=[items[i],items[i-1]];}else if(a==="r"&&i<items.length-1){[items[i+1],items[i]]=[items[i],items[i+1]];}else if(a==="rl")it.rot=(it.rot+270)%360;else if(a==="rr")it.rot=(it.rot+90)%360;else if(a==="d")it.del=!it.del;render();});
+  d.ondragstart=()=>{dragI=i;};d.ondragover=e=>e.preventDefault();d.ondrop=e=>{e.preventDefault();if(dragI<0||dragI===i)return;const [m]=items.splice(dragI,1);items.splice(i,0,m);dragI=-1;render();};
+  g.appendChild(d);});}
+async function onLoaded(){items=[];$("grid").innerHTML="";for(let n=1;n<=F.pages;n++){items.push({n,rot:0,del:false,url:await thumb(n,170)});if(n%4===0)render();}render();}
+$("rotAll").onclick=()=>{items.forEach(i=>i.rot=(i.rot+90)%360);render();};
+$("rev").onclick=()=>{items.reverse();render();};
+$("restore").onclick=()=>{items.forEach(i=>i.del=false);render();};
+$("chg").onclick=reset;
+$("save").onclick=async()=>{const keep=items.filter(i=>!i.del);if(!keep.length)return setMsg("All pages are deleted — keep at least one.");
+  try{const {PDFDocument,degrees}=getPdfLib();const src=await PDFDocument.load(u8(F.bytes));const out=await PDFDocument.create();const cp=await out.copyPages(src,keep.map(i=>i.n-1));
+    cp.forEach((p,k)=>{const r=(p.getRotation().angle+keep[k].rot)%360;p.setRotation(degrees(r));out.addPage(p);});
+    downloadPdfBytes(await out.save(),F.name.replace(/\.pdf$/i,"")+"-organized.pdf");setMsg("Done! "+keep.length+" page(s) saved.");}catch(e){setMsg("Error: "+e.message);}};
+
+})();
+    </script>
+  </body>
+</html>

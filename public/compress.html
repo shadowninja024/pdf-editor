@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Compress PDF — Free PDF Studio</title>
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700&family=Orbitron:wght@600;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/style.css" />
+    <style>
+      .hidden { display: none !important; }
+      .cz-file { display: flex; gap: 14px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: rgba(255,31,87,.06); margin-bottom: 18px; flex-wrap: wrap; }
+      .cz-file img { width: 62px; height: 82px; object-fit: contain; background: #fff; border-radius: 6px; box-shadow: 0 0 14px rgba(255,31,87,.4); }
+      .cz-file-info { flex: 1 1 200px; min-width: 0; }
+      .cz-file-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .cz-file-meta { color: var(--muted); font-size: .85rem; margin-top: 2px; }
+      .cz-big { font-family: var(--font-head); font-size: 1.25rem; color: #fff; text-shadow: 0 0 12px rgba(255,31,87,.7); }
+      h2.cz-h { font-size: 1rem; margin: 6px 0 12px; text-transform: uppercase; color: var(--neon-2); }
+
+      .cz-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+      .cz-opt { position: relative; text-align: left; font: inherit; color: var(--text); cursor: pointer; padding: 14px; border-radius: 14px; border: 1px solid var(--border); background: linear-gradient(160deg, rgba(40,10,24,.85), rgba(16,4,11,.92)); transition: transform .2s, box-shadow .25s, border-color .25s; display: flex; flex-direction: column; gap: 8px; }
+      .cz-opt:hover { transform: translateY(-3px); border-color: var(--accent); box-shadow: 0 0 20px rgba(255,31,87,.35); }
+      .cz-opt.sel { border-color: #ff5b83; box-shadow: 0 0 0 1px #ff5b83, 0 0 26px rgba(255,31,87,.6), inset 0 0 30px rgba(255,31,87,.14); background: linear-gradient(160deg, rgba(90,12,40,.85), rgba(24,5,14,.95)); }
+      .cz-opt .tag { position: absolute; top: -9px; right: 10px; font-size: .66rem; font-weight: 800; letter-spacing: .06em; padding: 2px 8px; border-radius: 999px; background: linear-gradient(135deg,#ff1f57,#b00036); color: #fff; box-shadow: 0 0 12px rgba(255,31,87,.7); }
+      .cz-opt .ico { font-size: 1.5rem; filter: drop-shadow(0 0 8px rgba(255,31,87,.8)); }
+      .cz-opt .nm { font-family: var(--font-head); font-size: .86rem; font-weight: 800; letter-spacing: .03em; }
+      .cz-opt .ds { font-size: .8rem; color: var(--muted); line-height: 1.35; flex: 1; }
+      .cz-opt ul { margin: 0; padding: 0; list-style: none; font-size: .76rem; }
+      .cz-opt li { padding: 2px 0; color: #ffd0dc; }
+      .cz-opt li.no { color: #ff8ea8; }
+      .cz-size { border-top: 1px dashed var(--border); padding-top: 8px; }
+      .cz-size b { font-family: var(--font-head); font-size: 1.05rem; color: #fff; text-shadow: 0 0 10px rgba(255,31,87,.6); }
+      .cz-size small { display: block; color: var(--neon-2); font-weight: 700; margin-top: 2px; }
+      .cz-bar { height: 6px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: 6px; }
+      .cz-bar i { display: block; height: 100%; width: 100%; border-radius: 6px; background: linear-gradient(90deg,#ff1f57,#ff7a9c); box-shadow: 0 0 10px #ff1f57; transition: width .6s cubic-bezier(.2,.8,.2,1); }
+      .cz-pulse { animation: czp 1s ease-in-out infinite; color: var(--muted); }
+      @keyframes czp { 50% { opacity: .35; } }
+
+      .cz-prev { margin-top: 22px; border: 1px solid var(--border); border-radius: 14px; padding: 14px; background: rgba(8,2,6,.55); }
+      .cz-prev-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+      .cz-stage { position: relative; margin: 0 auto; max-width: 620px; background: #fff; border-radius: 8px; overflow: hidden; user-select: none; box-shadow: 0 0 0 1px rgba(255,31,87,.5), 0 14px 40px rgba(0,0,0,.7), 0 0 34px rgba(255,31,87,.25); min-height: 120px; }
+      .cz-stage img { display: block; width: 100%; height: auto; pointer-events: none; }
+      .cz-stage .after { position: absolute; inset: 0; clip-path: inset(0 0 0 50%); }
+      .cz-line { position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1px; background: #ff1f57; box-shadow: 0 0 12px #ff1f57; pointer-events: none; }
+      .cz-line::after { content: "⇆"; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #ff1f57; color: #fff; font-weight: 800; box-shadow: 0 0 16px #ff1f57; }
+      .cz-lbl { position: absolute; top: 8px; padding: 3px 9px; font-size: .7rem; font-weight: 800; letter-spacing: .08em; border-radius: 6px; background: rgba(0,0,0,.72); color: #fff; z-index: 2; }
+      .cz-lbl.l { left: 8px; } .cz-lbl.r { right: 8px; background: rgba(255,31,87,.9); }
+      #czSlider { width: 100%; max-width: 620px; display: block; margin: 12px auto 0; }
+      .cz-busy { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; background: rgba(6,2,10,.8); color: #fff; font-weight: 700; }
+      .cz-stats { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 12px; font-size: .85rem; color: var(--muted); }
+      .cz-stats span { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: rgba(255,31,87,.07); }
+
+      .cz-action { margin-top: 20px; padding: 16px; border-radius: 14px; border: 1px solid var(--accent-border); background: linear-gradient(135deg, rgba(255,31,87,.14), rgba(10,2,7,.8)); display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+      .cz-progress { width: 100%; height: 10px; border-radius: 10px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: 12px; }
+      .cz-progress i { display: block; height: 100%; width: 0; background: linear-gradient(90deg,#ff1f57,#ff7a9c,#ff1f57); background-size: 200% 100%; animation: sweep 1.4s linear infinite; box-shadow: 0 0 14px #ff1f57; transition: width .25s; }
+      .cz-result { margin-top: 20px; text-align: center; padding: 22px 14px; border-radius: 16px; border: 1px solid #ff5b83; background: radial-gradient(circle at 50% 0%, rgba(255,31,87,.28), rgba(10,2,7,.9) 70%); box-shadow: var(--glow); animation: riseIn .5s both; }
+      .cz-compare { display: flex; justify-content: center; align-items: center; gap: 18px; flex-wrap: wrap; margin: 12px 0; }
+      .cz-compare div { font-size: .8rem; color: var(--muted); }
+      .cz-compare b { display: block; font-family: var(--font-head); font-size: 1.4rem; color: #fff; }
+      .cz-compare .arrow { font-size: 1.6rem; color: #ff1f57; text-shadow: 0 0 12px #ff1f57; }
+      .cz-saved { font-family: var(--font-head); font-size: 2rem; font-weight: 800; color: #ff3d70; text-shadow: 0 0 22px rgba(255,31,87,.9); }
+      .cz-note { font-size: .8rem; color: var(--muted); margin-top: 14px; }
+      .cz-err { color: #ff8ea8; font-weight: 700; margin-top: 10px; }
+    </style>
+  </head>
+  <body>
+    <nav class="topbar" aria-label="Primary Navigation">
+      <div class="topbar-inner">
+        <a href="/merge.html" class="brand"><span class="brand-badge">PDF</span><span>Free PDF Studio</span></a>
+        <div class="nav-menu">
+          <a href="/merge.html" class="nav-link">Merge</a>
+          <a href="/compress.html" class="nav-link active">Compress</a>
+          <a href="/convert.html" class="nav-link">Convert</a>
+          <a href="/edit.html" class="nav-link">Edit</a>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container">
+      <div class="panel">
+        <h1>Compress PDF</h1>
+        <p class="hint">Upload a PDF, pick a compression level, see the estimated size and a before / after preview, then download. Everything runs in your browser — your file is never uploaded.</p>
+
+        <input id="czInput" class="hidden-input" type="file" accept="application/pdf" />
+
+        <!-- STEP 1 -->
+        <div id="czUpload">
+          <div id="czDrop" class="drop-zone" tabindex="0" role="button" aria-label="Choose a PDF to compress">
+            <div class="drop-zone-title">⚡ Drop your PDF here</div>
+            <div class="drop-zone-sub">or click to browse &middot; works offline in your browser</div>
+          </div>
+        </div>
+
+        <!-- STEP 2 -->
+        <div id="czWork" class="hidden">
+          <div class="cz-file">
+            <img id="czThumb" alt="First page" />
+            <div class="cz-file-info">
+              <div class="cz-file-name" id="czName"></div>
+              <div class="cz-file-meta" id="czMeta"></div>
+            </div>
+            <div style="text-align:right"><div class="cz-file-meta">Original size</div><div class="cz-big" id="czOrig"></div></div>
+            <button id="czChange" class="btn btn-sm" type="button">Change file</button>
+          </div>
+
+          <h2 class="cz-h">1 · Choose compression level</h2>
+          <div id="czGrid" class="cz-grid"></div>
+
+          <div class="cz-prev">
+            <div class="cz-prev-head">
+              <h2 class="cz-h" style="margin:0">2 · Before / After preview</h2>
+              <div class="toolbar" style="margin:0">
+                <button id="czPrev" class="btn btn-sm" type="button">◀</button>
+                <span id="czPageLbl" class="cz-file-meta" style="align-self:center">Page 1</span>
+                <button id="czNext" class="btn btn-sm" type="button">▶</button>
+              </div>
+            </div>
+            <div class="cz-stage" id="czStage">
+              <img id="czBefore" alt="Original page" />
+              <div class="after"><img id="czAfter" alt="Compressed page" /></div>
+              <div class="cz-line" id="czLine"></div>
+              <span class="cz-lbl l">ORIGINAL</span><span class="cz-lbl r" id="czAfterLbl">COMPRESSED</span>
+              <div class="cz-busy hidden" id="czBusy">Rendering preview…</div>
+            </div>
+            <input type="range" id="czSlider" min="0" max="100" value="50" aria-label="Compare slider" />
+            <div class="cz-stats" id="czStats"></div>
+          </div>
+
+          <div class="cz-action">
+            <div>
+              <div class="cz-file-meta">Selected</div>
+              <div><b id="czSelName"></b> &rarr; <span class="cz-big" id="czSelSize"></span> <span id="czSelPct" style="color:var(--neon-2);font-weight:700"></span></div>
+            </div>
+            <button id="czGo" class="btn btn-primary" type="button">⚡ Compress &amp; Download</button>
+            <div class="cz-progress hidden" id="czProgWrap"><i id="czProg"></i></div>
+            <div id="czMsg" class="cz-file-meta" style="width:100%"></div>
+          </div>
+          <p class="cz-note">Sizes marked “~” are estimates from sample pages; they become exact once you select an option or compress.</p>
+
+          <div id="czResult" class="cz-result hidden"></div>
+        </div>
+      </div>
+    </main>
+
+    <script src="/app.js"></script>
+    <script>
+      (function () {
+        "use strict";
+        const $ = (id) => document.getElementById(id);
+        const { getPdfLib } = window.PdfStudio;
+
+        /* ---------------- presets ---------------- */
+        // mode: lossless | images (recompress embedded JPEGs, text untouched) | raster (flatten pages to images)
+        const PRESETS = [
+          { id: "lossless", icon: "💎", name: "Lossless", mode: "lossless",
+            desc: "Cleans up PDF structure and hidden data. Nothing visible changes.",
+            pros: ["Identical quality", "Text stays selectable"], cons: ["Smallest savings"] },
+          { id: "smart", icon: "⚖️", name: "Smart Balanced", mode: "images", maxEdge: 2200, q: 0.78, recommended: true,
+            desc: "Re-compresses embedded photos & scans. Text and vectors are untouched.",
+            pros: ["Looks the same on screen", "Text stays selectable"], cons: [] },
+          { id: "high", icon: "🔥", name: "High Compression", mode: "images", maxEdge: 1500, q: 0.55,
+            desc: "Shrinks images harder. Great for email & uploads, slight softness when zoomed.",
+            pros: ["Much smaller", "Text stays selectable"], cons: ["Images a bit softer"] },
+          { id: "extreme", icon: "🚀", name: "Extreme", mode: "raster", dpi: 110, q: 0.55, gray: false,
+            desc: "Turns every page into an optimised image. Works even when other modes can't shrink it.",
+            pros: ["Very small file"], cons: ["Text not selectable"] },
+          { id: "max", icon: "☢️", name: "Maximum (Smallest)", mode: "raster", dpi: 72, q: 0.42, gray: true,
+            desc: "Black-and-white-ish low-res pages. Smallest possible; readable, not pretty.",
+            pros: ["Tiny file"], cons: ["Text not selectable", "Grayscale, low detail"] },
+        ];
+
+        /* ---------------- state ---------------- */
+        let S = null; // { name, bytes, size, pages, pdfjs, selected, est:{}, results:{}, rasterCache:{}, origCache:{}, page:1 }
+        const fmt = (n) => n >= 1048576 ? (n / 1048576).toFixed(2) + " MB" : n >= 1024 ? (n / 1024).toFixed(1) + " KB" : n + " B";
+        const copyU8 = (b) => new Uint8Array(b.buffer ? b.slice(b.byteOffset, b.byteOffset + b.byteLength) : b.slice(0));
+        const tick = () => new Promise((r) => setTimeout(r, 0));
+
+        /* ---------------- engines ---------------- */
+        function canvasToJpeg(canvas, q) {
+          return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("JPEG encode failed"))), "image/jpeg", q));
+        }
+        function toGray(ctx, w, h) {
+          const d = ctx.getImageData(0, 0, w, h), p = d.data;
+          for (let i = 0; i < p.length; i += 4) {
+            const g = (p[i] * 0.299 + p[i + 1] * 0.587 + p[i + 2] * 0.114) | 0;
+            // gentle contrast boost keeps text readable
+            const v = Math.max(0, Math.min(255, (g - 128) * 1.15 + 128));
+            p[i] = p[i + 1] = p[i + 2] = v;
+          }
+          ctx.putImageData(d, 0, 0);
+        }
+        async function rasterPage(pdfjsDoc, n, preset) {
+          const page = await pdfjsDoc.getPage(n);
+          const base = page.getViewport({ scale: 1 });
+          let scale = preset.dpi / 72;
+          const MAXPX = 14e6;
+          if (base.width * base.height * scale * scale > MAXPX) scale = Math.sqrt(MAXPX / (base.width * base.height));
+          const vp = page.getViewport({ scale });
+          const c = document.createElement("canvas");
+          c.width = Math.max(1, Math.round(vp.width)); c.height = Math.max(1, Math.round(vp.height));
+          const ctx = c.getContext("2d", { willReadFrequently: preset.gray });
+          ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+          await page.render({ canvasContext: ctx, viewport: vp }).promise;
+          if (preset.gray) toGray(ctx, c.width, c.height);
+          const blob = await canvasToJpeg(c, preset.q);
+          c.width = c.height = 0;
+          page.cleanup();
+          return { blob, w: base.width, h: base.height };
+        }
+        async function buildRaster(preset, onProg) {
+          const { PDFDocument } = getPdfLib();
+          const out = await PDFDocument.create();
+          for (let i = 1; i <= S.pages; i++) {
+            const r = await rasterPage(S.pdfjs, i, preset);
+            const img = await out.embedJpg(await r.blob.arrayBuffer());
+            const pg = out.addPage([r.w, r.h]);
+            pg.drawImage(img, { x: 0, y: 0, width: r.w, height: r.h });
+            onProg && onProg(i / S.pages);
+            await tick();
+          }
+          out.setProducer("Free PDF Studio"); out.setCreator("Free PDF Studio");
+          return await out.save({ useObjectStreams: true });
+        }
+
+        // collect JPEG (DCTDecode) image streams inside a pdf-lib document
+        function jpegImages(doc) {
+          const { PDFName, PDFRawStream, PDFArray } = getPdfLib();
+          const list = [];
+          for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
+            if (!(obj instanceof PDFRawStream)) continue;
+            const d = obj.dict;
+            const sub = d.get(PDFName.of("Subtype"));
+            if (!sub || sub.toString() !== "/Image") continue;
+            let f = d.get(PDFName.of("Filter"));
+            if (f instanceof PDFArray) { if (f.size() !== 1) continue; f = f.get(0); }
+            if (!f || f.toString() !== "/DCTDecode") continue;
+            const cs = d.get(PDFName.of("ColorSpace"));
+            if (cs && !/DeviceRGB|DeviceGray/.test(cs.toString())) continue; // skip CMYK / indexed / ICC (safe)
+            if (d.get(PDFName.of("Decode"))) continue;
+            list.push({ ref, obj });
+          }
+          return list;
+        }
+        async function recompressJpeg(item, preset) {
+          const { PDFName, PDFNumber } = getPdfLib();
+          const src = item.obj.contents;
+          const bmp = await createImageBitmap(new Blob([src], { type: "image/jpeg" }));
+          let { width: w, height: h } = bmp;
+          const k = Math.min(1, preset.maxEdge / Math.max(w, h));
+          const nw = Math.max(1, Math.round(w * k)), nh = Math.max(1, Math.round(h * k));
+          const c = document.createElement("canvas"); c.width = nw; c.height = nh;
+          const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, nw, nh);
+          ctx.imageSmoothingQuality = "high"; ctx.drawImage(bmp, 0, 0, nw, nh); bmp.close && bmp.close();
+          const out = new Uint8Array(await (await canvasToJpeg(c, preset.q)).arrayBuffer());
+          c.width = c.height = 0;
+          return { out, nw, nh, saved: src.length - out.length };
+        }
+        function applyJpeg(item, r) {
+          const { PDFName, PDFNumber } = getPdfLib();
+          const dict = item.obj.dict;
+          dict.set(PDFName.of("Width"), PDFNumber.of(r.nw));
+          dict.set(PDFName.of("Height"), PDFNumber.of(r.nh));
+          dict.set(PDFName.of("Length"), PDFNumber.of(r.out.length));
+          dict.set(PDFName.of("ColorSpace"), dict.get(PDFName.of("ColorSpace")) || PDFName.of("DeviceRGB"));
+          dict.set(PDFName.of("BitsPerComponent"), PDFNumber.of(8));
+          item.obj.contents = r.out;
+        }
+        function cleanDoc(doc) {
+          const { PDFName } = getPdfLib();
+          try { doc.catalog.delete(PDFName.of("Metadata")); } catch (_) {}
+          try { doc.getPages().forEach((p) => p.node.delete(PDFName.of("Thumb"))); } catch (_) {}
+        }
+        async function loadLib(bytes) {
+          const { PDFDocument } = getPdfLib();
+          return await PDFDocument.load(copyU8(bytes), { updateMetadata: false });
+        }
+        async function buildLossless() {
+          const doc = await loadLib(S.bytes); cleanDoc(doc);
+          return await doc.save({ useObjectStreams: true, addDefaultPage: false });
+        }
+        async function buildImages(preset, onProg) {
+          const doc = await loadLib(S.bytes); cleanDoc(doc);
+          const imgs = jpegImages(doc);
+          for (let i = 0; i < imgs.length; i++) {
+            try {
+              const r = await recompressJpeg(imgs[i], preset);
+              if (r.saved > 512) applyJpeg(imgs[i], r);
+            } catch (_) { /* leave this image untouched */ }
+            onProg && onProg((i + 1) / Math.max(1, imgs.length));
+            if (i % 3 === 0) await tick();
+          }
+          return await doc.save({ useObjectStreams: true, addDefaultPage: false });
+        }
+
+        /* ---------------- estimates ---------------- */
+        function samplePages(n, k) {
+          if (n <= k) return Array.from({ length: n }, (_, i) => i + 1);
+          const s = new Set();
+          for (let i = 0; i < k; i++) s.add(1 + Math.round((i * (n - 1)) / (k - 1)));
+          return [...s];
+        }
+        async function estimate(preset) {
+          if (preset.mode === "lossless") {
+            const out = await buildLossless();
+            S.results.lossless = out; return out.length;
+          }
+          if (preset.mode === "images") {
+            const doc = await loadLib(S.bytes);
+            const imgs = jpegImages(doc);
+            if (!imgs.length) return S.size;
+            const total = imgs.reduce((a, x) => a + x.obj.contents.length, 0);
+            const pick = imgs.slice().sort((a, b) => b.obj.contents.length - a.obj.contents.length).slice(0, 8);
+            let before = 0, after = 0;
+            for (const it of pick) {
+              try { const r = await recompressJpeg(it, preset); before += it.obj.contents.length; after += Math.min(it.obj.contents.length, r.out.length); } catch (_) {}
+              await tick();
+            }
+            const ratio = before ? after / before : 1;
+            const base = (S.results.lossless || { length: S.size }).length;
+            return Math.round(Math.min(S.size, base - total * (1 - ratio)));
+          }
+          // raster: render a few sample pages
+          const pgs = samplePages(S.pages, 3);
+          let sum = 0;
+          for (const n of pgs) { const r = await rasterPage(S.pdfjs, n, preset); sum += r.blob.size; await tick(); }
+          return Math.round((sum / pgs.length) * S.pages + 1500 + S.pages * 220);
+        }
+
+        /* ---------------- UI: option cards ---------------- */
+        function renderCards() {
+          const g = $("czGrid"); g.innerHTML = "";
+          PRESETS.forEach((p) => {
+            const b = document.createElement("button");
+            b.type = "button"; b.className = "cz-opt" + (S.selected === p.id ? " sel" : ""); b.dataset.id = p.id;
+            b.innerHTML =
+              (p.recommended ? '<span class="tag">RECOMMENDED</span>' : "") +
+              '<span class="ico">' + p.icon + '</span><span class="nm">' + p.name + "</span>" +
+              '<span class="ds">' + p.desc + "</span><ul>" +
+              p.pros.map((x) => "<li>✔ " + x + "</li>").join("") + p.cons.map((x) => '<li class="no">✖ ' + x + "</li>").join("") + "</ul>" +
+              '<div class="cz-size"><span class="cz-pulse">Estimating…</span></div>';
+            b.addEventListener("click", () => select(p.id));
+            g.appendChild(b);
+          });
+          PRESETS.forEach((p) => paintSize(p.id));
+        }
+        function sizeOf(id) { return S.exact[id] || S.est[id] || null; }
+        function paintSize(id) {
+          const el = document.querySelector('.cz-opt[data-id="' + id + '"] .cz-size'); if (!el) return;
+          const v = sizeOf(id);
+          if (v == null) { el.innerHTML = '<span class="cz-pulse">Estimating…</span>'; return; }
+          const exact = !!S.exact[id];
+          const pct = Math.max(0, Math.round((1 - v / S.size) * 100));
+          const note = pct <= 1 ? "Already well optimised" : "Saves " + pct + "%";
+          el.innerHTML = "<b>" + (exact ? "" : "~") + fmt(v) + "</b><small>" + note + "</small>" +
+            '<div class="cz-bar"><i style="width:' + Math.max(4, Math.min(100, (v / S.size) * 100)) + '%"></i></div>';
+          if (S.selected === id) paintSelected();
+        }
+        function paintSelected() {
+          const p = PRESETS.find((x) => x.id === S.selected), v = sizeOf(p.id);
+          $("czSelName").textContent = p.name;
+          if (v == null) { $("czSelSize").textContent = "…"; $("czSelPct").textContent = ""; return; }
+          $("czSelSize").textContent = (S.exact[p.id] ? "" : "~") + fmt(v);
+          const pct = Math.max(0, Math.round((1 - v / S.size) * 100));
+          $("czSelPct").textContent = "(−" + pct + "%)";
+        }
+
+        /* ---------------- preview ---------------- */
+        async function renderOrig(n) {
+          if (S.origCache[n]) return S.origCache[n];
+          const page = await S.pdfjs.getPage(n);
+          const base = page.getViewport({ scale: 1 });
+          const vp = page.getViewport({ scale: Math.min(2, 900 / base.width) });
+          const c = document.createElement("canvas"); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+          const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+          await page.render({ canvasContext: ctx, viewport: vp }).promise;
+          const url = c.toDataURL("image/jpeg", 0.92); c.width = c.height = 0;
+          return (S.origCache[n] = url);
+        }
+        async function renderFromBytes(bytes, n) {
+          const doc = await pdfjsLib.getDocument({ data: copyU8(bytes) }).promise;
+          const page = await doc.getPage(Math.min(n, doc.numPages));
+          const base = page.getViewport({ scale: 1 });
+          const vp = page.getViewport({ scale: Math.min(2, 900 / base.width) });
+          const c = document.createElement("canvas"); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+          const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+          await page.render({ canvasContext: ctx, viewport: vp }).promise;
+          const url = c.toDataURL("image/jpeg", 0.95); c.width = c.height = 0; doc.destroy();
+          return url;
+        }
+        let previewToken = 0;
+        async function updatePreview() {
+          const token = ++previewToken, p = PRESETS.find((x) => x.id === S.selected), n = S.page;
+          $("czPageLbl").textContent = "Page " + n + " / " + S.pages;
+          $("czBusy").classList.remove("hidden");
+          try {
+            const before = await renderOrig(n);
+            if (token !== previewToken) return;
+            $("czBefore").src = before;
+            let after, stat = "";
+            if (p.mode === "lossless") {
+              after = before; stat = "Visually identical — only the file structure is optimised";
+            } else if (p.mode === "images") {
+              const bytes = await ensureResult(p.id);
+              after = await renderFromBytes(bytes, n);
+            } else {
+              const key = p.id + ":" + n;
+              if (!S.rasterCache[key]) S.rasterCache[key] = await rasterPage(S.pdfjs, n, p);
+              const r = S.rasterCache[key];
+              after = URL.createObjectURL(r.blob);
+              stat = "This page becomes a " + fmt(r.blob.size) + " image";
+            }
+            if (token !== previewToken) return;
+            $("czAfter").src = after;
+            $("czAfterLbl").textContent = p.name.toUpperCase();
+            $("czStats").innerHTML = "<span>" + p.name + "</span>" + (stat ? "<span>" + stat + "</span>" : "") +
+              "<span>Drag the slider to compare</span>";
+          } catch (e) {
+            $("czStats").innerHTML = '<span class="cz-err">Preview failed: ' + (e.message || e) + "</span>";
+          } finally { if (token === previewToken) $("czBusy").classList.add("hidden"); }
+        }
+
+        async function ensureResult(id, onProg) {
+          if (S.results[id]) return S.results[id];
+          const p = PRESETS.find((x) => x.id === id);
+          let out;
+          if (p.mode === "lossless") out = await buildLossless();
+          else if (p.mode === "images") out = await buildImages(p, onProg);
+          else out = await buildRaster(p, onProg);
+          S.results[id] = out; S.exact[id] = out.length;
+          paintSize(id);
+          return out;
+        }
+        async function select(id) {
+          S.selected = id;
+          document.querySelectorAll(".cz-opt").forEach((el) => el.classList.toggle("sel", el.dataset.id === id));
+          paintSelected();
+          $("czResult").classList.add("hidden");
+          await updatePreview();
+        }
+
+        /* ---------------- compress & download ---------------- */
+        $("czGo").addEventListener("click", async () => {
+          const p = PRESETS.find((x) => x.id === S.selected);
+          $("czGo").disabled = true; $("czMsg").textContent = "Compressing with " + p.name + "…";
+          $("czProgWrap").classList.remove("hidden"); $("czProg").style.width = "3%";
+          try {
+            const out = await ensureResult(p.id, (f) => { $("czProg").style.width = Math.max(3, Math.round(f * 100)) + "%"; });
+            $("czProg").style.width = "100%";
+            let final = out, kept = false;
+            if (out.length >= S.size) { final = S.bytes; kept = true; }
+            const base = S.name.replace(/\.pdf$/i, "");
+            window.PdfStudio.downloadPdfBytes(final, base + "-compressed.pdf");
+            const pct = Math.max(0, Math.round((1 - final.length / S.size) * 100));
+            $("czResult").innerHTML =
+              '<div class="cz-saved">' + (kept ? "Already optimised" : "−" + pct + "%") + "</div>" +
+              '<div class="cz-compare"><div>Before<b>' + fmt(S.size) + '</b></div><span class="arrow">➜</span><div>After<b>' + fmt(final.length) + "</b></div></div>" +
+              (kept ? '<div class="cz-note">This option could not make the file smaller, so your original was kept. Try a stronger option.</div>' :
+                '<div class="cz-note">Download started: <b>' + base + "-compressed.pdf</b></div>") +
+              '<div class="toolbar" style="justify-content:center"><button class="btn" id="czAgain" type="button">Try another level</button><button class="btn" id="czNew" type="button">Compress another PDF</button></div>';
+            $("czResult").classList.remove("hidden");
+            $("czAgain").onclick = () => { $("czResult").classList.add("hidden"); window.scrollTo({ top: $("czGrid").offsetTop - 80, behavior: "smooth" }); };
+            $("czNew").onclick = reset;
+            $("czResult").scrollIntoView({ behavior: "smooth", block: "center" });
+            $("czMsg").textContent = "Done ✔";
+          } catch (e) {
+            $("czMsg").innerHTML = '<span class="cz-err">Compression failed: ' + (e.message || e) + "</span>";
+          } finally {
+            $("czGo").disabled = false;
+            setTimeout(() => $("czProgWrap").classList.add("hidden"), 800);
+          }
+        });
+
+        /* ---------------- load file ---------------- */
+        async function loadFile(file) {
+          if (!file) return;
+          if (!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)) { alert("Please choose a PDF file."); return; }
+          $("czDrop").querySelector(".drop-zone-title").textContent = "Reading " + file.name + "…";
+          try {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            const pdfjs = await pdfjsLib.getDocument({ data: copyU8(bytes) }).promise;
+            S = { name: file.name, bytes, size: file.size, pages: pdfjs.numPages, pdfjs, selected: "smart", est: {}, exact: {}, results: {}, rasterCache: {}, origCache: {}, page: 1 };
+            try { await loadLib(bytes); } catch (e) { throw new Error("This PDF looks password-protected or damaged, so it can't be compressed."); }
+            $("czName").textContent = file.name;
+            $("czMeta").textContent = S.pages + (S.pages === 1 ? " page" : " pages");
+            $("czOrig").textContent = fmt(S.size);
+            $("czThumb").src = await renderOrig(1);
+            $("czUpload").classList.add("hidden"); $("czWork").classList.remove("hidden");
+            renderCards(); paintSelected();
+            updatePreview();
+            // estimates, one after another (lossless first — others build on it)
+            for (const p of PRESETS) {
+              if (!S) return; const mine = S;
+              try { const v = await estimate(p); if (S !== mine) return; S.est[p.id] = v; } catch (_) { if (S === mine) S.est[p.id] = S.size; }
+              paintSize(p.id);
+            }
+          } catch (e) {
+            S = null;
+            $("czDrop").querySelector(".drop-zone-title").textContent = "⚡ Drop your PDF here";
+            alert(e.message || "Could not read this PDF.");
+          }
+        }
+        function reset() {
+          S = null; $("czWork").classList.add("hidden"); $("czUpload").classList.remove("hidden");
+          $("czDrop").querySelector(".drop-zone-title").textContent = "⚡ Drop your PDF here";
+          $("czResult").classList.add("hidden"); $("czInput").value = "";
+        }
+
+        const drop = $("czDrop");
+        drop.addEventListener("click", () => $("czInput").click());
+        drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") $("czInput").click(); });
+        ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("dragover"); }));
+        ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("dragover"); }));
+        drop.addEventListener("drop", (e) => loadFile(e.dataTransfer.files[0]));
+        $("czInput").addEventListener("change", (e) => loadFile(e.target.files[0]));
+        $("czChange").addEventListener("click", reset);
+        $("czPrev").addEventListener("click", () => { if (S && S.page > 1) { S.page--; updatePreview(); } });
+        $("czNext").addEventListener("click", () => { if (S && S.page < S.pages) { S.page++; updatePreview(); } });
+
+        // before / after slider
+        function setSlider(v) {
+          document.querySelector("#czStage .after").style.clipPath = "inset(0 0 0 " + v + "%)";
+          $("czLine").style.left = v + "%";
+        }
+        $("czSlider").addEventListener("input", (e) => setSlider(e.target.value));
+        const stage = $("czStage");
+        let dragging = false;
+        const moveTo = (x) => { const r = stage.getBoundingClientRect(); const v = Math.max(0, Math.min(100, ((x - r.left) / r.width) * 100)); $("czSlider").value = v; setSlider(v); };
+        stage.addEventListener("pointerdown", (e) => { dragging = true; moveTo(e.clientX); });
+        window.addEventListener("pointermove", (e) => { if (dragging) moveTo(e.clientX); });
+        window.addEventListener("pointerup", () => (dragging = false));
+      })();
+    </script>
+  </body>
+</html>
