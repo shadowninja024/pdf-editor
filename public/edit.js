@@ -1498,10 +1498,13 @@
             const bySrc = {};
             rects.forEach((r) => { (bySrc[r.src] = bySrc[r.src] || []).push(r); });
             for (const src of Object.keys(bySrc)) {
-              const page = m.FPDF_LoadPage(doc, Number(src));
-              if (!page) continue;
-              const annots = [];
+              /* Apply redactions ONE at a time, regenerating page content
+                 and reloading the page between each. Creating every annot
+                 upfront and applying them against stale page/object state
+                 can corrupt neighbouring glyphs in subset-font documents. */
               for (const r of bySrc[src]) {
+                const page = m.FPDF_LoadPage(doc, Number(src));
+                if (!page) continue;
                 const { W, H } = r.dims || { W: 612, H: 792 };
                 const rot = 0; // display dims already include intrinsic page rotation
                 const toPage = (dx, dy) => {
@@ -1512,23 +1515,21 @@
                   return out;
                 };
                 const a = toPage(r.bbox[0] - 1, r.bbox[1] - 1), b = toPage(r.bbox[2] + 1, r.bbox[3] + 1);
-                if (!a || !b) continue;
+                if (!a || !b) { m.FPDF_ClosePage(page); continue; }
                 const rp = m.pdfium.wasmExports.malloc(16);
                 m.pdfium.setValue(rp, Math.min(a[0], b[0]), "float");
                 m.pdfium.setValue(rp + 4, Math.max(a[1], b[1]), "float");
                 m.pdfium.setValue(rp + 8, Math.max(a[0], b[0]), "float");
                 m.pdfium.setValue(rp + 12, Math.min(a[1], b[1]), "float");
                 const annot = m.FPDFPage_CreateAnnot(page, 28); // REDACT subtype
-                if (annot && m.FPDFAnnot_SetRect(annot, rp)) annots.push(annot);
-                else if (annot) m.FPDFPage_CloseAnnot(annot);
+                if (annot && m.FPDFAnnot_SetRect(annot, rp)) {
+                  if (m.EPDFAnnot_ApplyRedaction(page, annot)) removed++;
+                  m.FPDFPage_GenerateContent(page);
+                }
+                if (annot) m.FPDFPage_CloseAnnot(annot);
                 m.pdfium.wasmExports.free(rp);
+                m.FPDF_ClosePage(page);
               }
-              for (const annot of annots) {
-                if (m.EPDFAnnot_ApplyRedaction(page, annot)) removed++;
-                m.FPDFPage_CloseAnnot(annot);
-              }
-              if (annots.length) m.FPDFPage_GenerateContent(page);
-              m.FPDF_ClosePage(page);
             }
             const writer = m.PDFiumExt_OpenFileWriter();
             if (!m.PDFiumExt_SaveAsCopy(doc, writer)) throw new Error("PDFium could not save the PDF");
@@ -1589,7 +1590,12 @@
               return fontCache[name];
             };
             /* Embed the same matched TTF used in preview. Falls back to
-               standard fonts if fontkit/font download fails. */
+               standard fonts if fontkit/font download fails.
+               NOTE: embed the FULL font, never subset:true — fontkit
+               subsetting of these TTFs produces a broken subset where
+               most glyphs render blank (text extraction still looks
+               fine, so this only shows visually). Full embed costs
+               ~100-300 KB per distinct matched font. */
             const getFont = async (st) => {
               const style = typeof st === "object" && st !== null ? st : { family: st };
               try {
@@ -1599,7 +1605,7 @@
                   const fk = await loadFontkit();
                   doc.registerFontkit(fk);
                   const buf = await fetchFontBytes(resolved);
-                  fontCache[cacheKey] = await doc.embedFont(buf, { subset: true });
+                  fontCache[cacheKey] = await doc.embedFont(buf, { subset: false });
                 }
                 return fontCache[cacheKey];
               } catch (_) {
