@@ -4,9 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Convert PDF — Free PDF Studio</title>
-    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <meta name="description" content="Free in-browser PDF converters: images, Word/PowerPoint text, CSV and HTML text to PDF, plus PDF to JPG, RTF text, CSV text, a slides ZIP and archival metadata preparation." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Convert PDF — Free PDF Studio" />
+    <meta property="og:description" content="Free in-browser PDF converters with honest formats: text extraction where layout is not preserved, CSV/RTF/ZIP outputs named for what they are." />
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js" integrity="sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI" crossorigin="anonymous"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700&family=Orbitron:wght@600;800&display=swap" rel="stylesheet" />
@@ -34,7 +38,7 @@
       <div class="panel">
         <h1>Convert PDF</h1>
         <p class="hint">
-          Choose any converter below to open its dedicated interactive page with live preview and options.
+          Choose any converter below to open its dedicated interactive page with live preview and options. Tools are named for what they actually produce: where only text is extracted, or the download is CSV, RTF or a ZIP rather than an Office file, the card says so.
         </p>
 
         <div class="group-heading">Convert to PDF</div>
@@ -50,32 +54,32 @@
           <a href="/convert/word-to-pdf.html" class="tool-link-card">
             <span class="fmt-icon ic-word">W</span>
             <div class="tool-info">
-              <div class="tool-title-row"><h3>WORD to PDF</h3><span class="tool-pill">Page</span></div>
-              <p>Convert .docx / .txt or document text into a PDF.</p>
+              <div class="tool-title-row"><h3>Word (.docx) Text to PDF</h3><span class="tool-pill">Page</span></div>
+              <p>Extract .docx / .txt paragraph text into a PDF. Formatting, images and layout are not preserved.</p>
             </div>
           </a>
 
           <a href="/convert/ppt-to-pdf.html" class="tool-link-card">
             <span class="fmt-icon ic-ppt">P</span>
             <div class="tool-info">
-              <div class="tool-title-row"><h3>POWERPOINT to PDF</h3><span class="tool-pill">Page</span></div>
-              <p>Extract .pptx slide text or notes into a PDF.</p>
+              <div class="tool-title-row"><h3>PowerPoint (.pptx) Text to PDF</h3><span class="tool-pill">Page</span></div>
+              <p>Extract .pptx slide text into a PDF. Slide design, images and layout are not preserved.</p>
             </div>
           </a>
 
           <a href="/convert/excel-to-pdf.html" class="tool-link-card">
-            <span class="fmt-icon ic-xls">X</span>
+            <span class="fmt-icon ic-xls">CSV</span>
             <div class="tool-info">
-              <div class="tool-title-row"><h3>EXCEL to PDF</h3><span class="tool-pill">Page</span></div>
-              <p>Convert CSV/spreadsheet rows into a formatted PDF.</p>
+              <div class="tool-title-row"><h3>CSV to PDF</h3><span class="tool-pill">Page</span></div>
+              <p>Convert CSV/TSV table rows into a PDF. Excel .xlsx files are not read directly &mdash; export as CSV first.</p>
             </div>
           </a>
 
           <a href="/convert/html-to-pdf.html" class="tool-link-card">
             <span class="fmt-icon ic-html">HTML</span>
             <div class="tool-info">
-              <div class="tool-title-row"><h3>HTML to PDF</h3><span class="tool-pill">Page</span></div>
-              <p>Live HTML editor &amp; preview exported as PDF.</p>
+              <div class="tool-title-row"><h3>HTML Text to PDF</h3><span class="tool-pill">Page</span></div>
+              <p>Sandboxed live HTML preview; the extracted text is exported as a PDF (styling and layout are not kept).</p>
             </div>
           </a>
         </div>
@@ -91,34 +95,34 @@
           </a>
 
           <a href="/convert/pdf-to-word.html" class="tool-link-card">
-            <span class="fmt-icon from-pdf ic-word">W</span>
+            <span class="fmt-icon from-pdf ic-word">RTF</span>
             <div class="tool-info">
-              <div class="tool-title-row"><h3>PDF to WORD</h3><span class="tool-pill">Page</span></div>
-              <p>Extract PDF text preview and export Word .rtf.</p>
+              <div class="tool-title-row"><h3>PDF Text to RTF</h3><span class="tool-pill">Page</span></div>
+              <p>Extract selectable PDF text and download an .rtf that opens in Word. Not a .docx; layout and images are not kept.</p>
             </div>
           </a>
 
           <a href="/convert/pdf-to-ppt.html" class="tool-link-card">
-            <span class="fmt-icon from-pdf ic-ppt">P</span>
+            <span class="fmt-icon from-pdf ic-ppt">ZIP</span>
             <div class="tool-info">
-              <div class="tool-title-row"><h3>PDF to POWERPOINT</h3><span class="tool-pill">Page</span></div>
-              <p>Export PDF pages as slide images + outline ZIP.</p>
+              <div class="tool-title-row"><h3>PDF Slides ZIP</h3><span class="tool-pill">Page</span></div>
+              <p>Export PDF pages as slide JPGs plus a text notes file in a ZIP. Not a PowerPoint .pptx.</p>
             </div>
           </a>
 
           <a href="/convert/pdf-to-excel.html" class="tool-link-card">
-            <span class="fmt-icon from-pdf ic-xls">X</span>
+            <span class="fmt-icon from-pdf ic-xls">CSV</span>
             <div class="tool-info">
-              <div class="tool-title-row"><h3>PDF to EXCEL</h3><span class="tool-pill">Page</span></div>
-              <p>Extract PDF rows and download spreadsheet .csv.</p>
+              <div class="tool-title-row"><h3>PDF Text to CSV</h3><span class="tool-pill">Page</span></div>
+              <p>Extract selectable PDF text and download a .csv that opens in Excel/Sheets. Not an .xlsx workbook.</p>
             </div>
           </a>
 
           <a href="/convert/pdf-to-pdfa.html" class="tool-link-card">
-            <span class="fmt-icon from-pdf ic-pdfa">/A</span>
+            <span class="fmt-icon from-pdf ic-pdfa">META</span>
             <div class="tool-info">
-              <div class="tool-title-row"><h3>PDF to PDF/A</h3><span class="tool-pill">Page</span></div>
-              <p>Normalize PDF &amp; stamp archival metadata tags.</p>
+              <div class="tool-title-row"><h3>PDF Archival Preparation</h3><span class="tool-pill">Page</span></div>
+              <p>Normalise archival document metadata only. Not a guaranteed or validated PDF/A file.</p>
             </div>
           </a>
         </div>

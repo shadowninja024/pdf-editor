@@ -4,9 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Compress PDF — Free PDF Studio</title>
-    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <meta name="description" content="Compress a PDF in your browser with lossless, balanced, high and extreme levels, estimated sizes and a before/after preview. Your file is never uploaded." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Compress PDF — Free PDF Studio" />
+    <meta property="og:description" content="Compress a PDF in your browser with estimated sizes and a before/after preview. Your file is never uploaded." />
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js" integrity="sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI" crossorigin="anonymous"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700&family=Orbitron:wght@600;800&display=swap" rel="stylesheet" />
@@ -331,17 +335,26 @@
         }
 
         /* ---------------- UI: option cards ---------------- */
+        function el(tag, cls, text) {
+          const n = document.createElement(tag);
+          if (cls) n.className = cls;
+          if (text != null) n.textContent = text;
+          return n;
+        }
         function renderCards() {
-          const g = $("czGrid"); g.innerHTML = "";
+          const g = $("czGrid"); g.replaceChildren();
           PRESETS.forEach((p) => {
             const b = document.createElement("button");
             b.type = "button"; b.className = "cz-opt" + (S.selected === p.id ? " sel" : ""); b.dataset.id = p.id;
-            b.innerHTML =
-              (p.recommended ? '<span class="tag">RECOMMENDED</span>' : "") +
-              '<span class="ico">' + p.icon + '</span><span class="nm">' + p.name + "</span>" +
-              '<span class="ds">' + p.desc + "</span><ul>" +
-              p.pros.map((x) => "<li>✔ " + x + "</li>").join("") + p.cons.map((x) => '<li class="no">✖ ' + x + "</li>").join("") + "</ul>" +
-              '<div class="cz-size"><span class="cz-pulse">Estimating…</span></div>';
+            if (p.recommended) b.appendChild(el("span", "tag", "RECOMMENDED"));
+            b.append(el("span", "ico", p.icon), el("span", "nm", p.name), el("span", "ds", p.desc));
+            const ul = document.createElement("ul");
+            p.pros.forEach((x) => ul.appendChild(el("li", "", "✔ " + x)));
+            p.cons.forEach((x) => ul.appendChild(el("li", "no", "✖ " + x)));
+            b.appendChild(ul);
+            const size = el("div", "cz-size");
+            size.appendChild(el("span", "cz-pulse", "Estimating…"));
+            b.appendChild(size);
             b.addEventListener("click", () => select(p.id));
             g.appendChild(b);
           });
@@ -349,14 +362,27 @@
         }
         function sizeOf(id) { return S.exact[id] || S.est[id] || null; }
         function paintSize(id) {
-          const el = document.querySelector('.cz-opt[data-id="' + id + '"] .cz-size'); if (!el) return;
+          const sizeEl = document.querySelector('.cz-opt[data-id="' + id + '"] .cz-size'); if (!sizeEl) return;
           const v = sizeOf(id);
-          if (v == null) { el.innerHTML = '<span class="cz-pulse">Estimating…</span>'; return; }
+          if (v == null) {
+            const pulse = document.createElement("span");
+            pulse.className = "cz-pulse"; pulse.textContent = "Estimating…";
+            sizeEl.replaceChildren(pulse);
+            return;
+          }
           const exact = !!S.exact[id];
           const pct = Math.max(0, Math.round((1 - v / S.size) * 100));
           const note = pct <= 1 ? "Already well optimised" : "Saves " + pct + "%";
-          el.innerHTML = "<b>" + (exact ? "" : "~") + fmt(v) + "</b><small>" + note + "</small>" +
-            '<div class="cz-bar"><i style="width:' + Math.max(4, Math.min(100, (v / S.size) * 100)) + '%"></i></div>';
+          const big = document.createElement("b");
+          big.textContent = (exact ? "" : "~") + fmt(v);
+          const small = document.createElement("small");
+          small.textContent = note;
+          const bar = document.createElement("div");
+          bar.className = "cz-bar";
+          const fill = document.createElement("i");
+          fill.style.width = Math.max(4, Math.min(100, (v / S.size) * 100)) + "%";
+          bar.appendChild(fill);
+          sizeEl.replaceChildren(big, small, bar);
           if (S.selected === id) paintSelected();
         }
         function paintSelected() {
@@ -416,10 +442,15 @@
             if (token !== previewToken) return;
             $("czAfter").src = after;
             $("czAfterLbl").textContent = p.name.toUpperCase();
-            $("czStats").innerHTML = "<span>" + p.name + "</span>" + (stat ? "<span>" + stat + "</span>" : "") +
-              "<span>Drag the slider to compare</span>";
+            const statEls = [p.name, stat, "Drag the slider to compare"]
+              .filter(Boolean)
+              .map((t) => { const sp = document.createElement("span"); sp.textContent = t; return sp; });
+            $("czStats").replaceChildren(...statEls);
           } catch (e) {
-            $("czStats").innerHTML = '<span class="cz-err">Preview failed: ' + (e.message || e) + "</span>";
+            const errSpan = document.createElement("span");
+            errSpan.className = "cz-err";
+            errSpan.textContent = "Preview failed: " + (e.message || e);
+            $("czStats").replaceChildren(errSpan);
           } finally { if (token === previewToken) $("czBusy").classList.add("hidden"); }
         }
 
@@ -455,19 +486,57 @@
             const base = S.name.replace(/\.pdf$/i, "");
             window.PdfStudio.downloadPdfBytes(final, base + "-compressed.pdf");
             const pct = Math.max(0, Math.round((1 - final.length / S.size) * 100));
-            $("czResult").innerHTML =
-              '<div class="cz-saved">' + (kept ? "Already optimised" : "−" + pct + "%") + "</div>" +
-              '<div class="cz-compare"><div>Before<b>' + fmt(S.size) + '</b></div><span class="arrow">➜</span><div>After<b>' + fmt(final.length) + "</b></div></div>" +
-              (kept ? '<div class="cz-note">This option could not make the file smaller, so your original was kept. Try a stronger option.</div>' :
-                '<div class="cz-note">Download started: <b>' + base + "-compressed.pdf</b></div>") +
-              '<div class="toolbar" style="justify-content:center"><button class="btn" id="czAgain" type="button">Try another level</button><button class="btn" id="czNew" type="button">Compress another PDF</button></div>';
+            const result = $("czResult");
+            result.replaceChildren();
+            const saved = document.createElement("div");
+            saved.className = "cz-saved";
+            saved.textContent = kept ? "Already optimised" : "−" + pct + "%";
+            const compare = document.createElement("div");
+            compare.className = "cz-compare";
+            [["Before", fmt(S.size)], ["After", fmt(final.length)]].forEach(([label, value], i) => {
+              if (i) {
+                const arrow = document.createElement("span");
+                arrow.className = "arrow"; arrow.textContent = "➜";
+                compare.appendChild(arrow);
+              }
+              const cell = document.createElement("div");
+              cell.textContent = label;
+              const bold = document.createElement("b");
+              bold.textContent = value;
+              cell.appendChild(bold);
+              compare.appendChild(cell);
+            });
+            const note = document.createElement("div");
+            note.className = "cz-note";
+            if (kept) {
+              note.textContent = "This option could not make the file smaller, so your original was kept. Try a stronger option.";
+            } else {
+              note.append("Download started: ");
+              const nameEl = document.createElement("b");
+              nameEl.textContent = base + "-compressed.pdf";
+              note.appendChild(nameEl);
+            }
+            const actions = document.createElement("div");
+            actions.className = "toolbar";
+            actions.style.justifyContent = "center";
+            const againBtn = document.createElement("button");
+            againBtn.className = "btn"; againBtn.id = "czAgain"; againBtn.type = "button";
+            againBtn.textContent = "Try another level";
+            const newBtn = document.createElement("button");
+            newBtn.className = "btn"; newBtn.id = "czNew"; newBtn.type = "button";
+            newBtn.textContent = "Compress another PDF";
+            actions.append(againBtn, newBtn);
+            result.append(saved, compare, note, actions);
             $("czResult").classList.remove("hidden");
             $("czAgain").onclick = () => { $("czResult").classList.add("hidden"); window.scrollTo({ top: $("czGrid").offsetTop - 80, behavior: "smooth" }); };
             $("czNew").onclick = reset;
             $("czResult").scrollIntoView({ behavior: "smooth", block: "center" });
             $("czMsg").textContent = "Done ✔";
           } catch (e) {
-            $("czMsg").innerHTML = '<span class="cz-err">Compression failed: ' + (e.message || e) + "</span>";
+            const msgErr = document.createElement("span");
+            msgErr.className = "cz-err";
+            msgErr.textContent = "Compression failed: " + (e.message || e);
+            $("czMsg").replaceChildren(msgErr);
           } finally {
             $("czGo").disabled = false;
             setTimeout(() => $("czProgWrap").classList.add("hidden"), 800);

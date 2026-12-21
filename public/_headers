@@ -1,0 +1,22 @@
+# Security headers for Cloudflare (Workers static assets / Pages read this file).
+#
+# CSP notes / known tradeoffs — tighten these as pages are cleaned up:
+# - script-src/style-src keep 'unsafe-inline': several tool pages still ship
+#   inline <script>/<style> blocks and style="" attributes. Removing it today
+#   would break those pages. As each page's JS/CSS is extracted to files
+#   (edit.html -> edit.js is done), drop 'unsafe-inline' here.
+# - connect-src allows https: (any host) because the PDF editor lets the user
+#   configure their own optional backend URL, which cannot be known ahead of
+#   time. This weakens exfiltration protection; if a single production
+#   backend is ever fixed, replace https: with that exact origin.
+# - worker-src allows blob: + cdnjs: pdf.js loads its worker from cdnjs and
+#   wraps cross-origin workers in a blob: URL.
+# - img-src allows data:/blob: for locally rendered page thumbnails/previews.
+# - frame-src allows 'self' for the converters' srcdoc live-preview iframes.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https:; worker-src 'self' blob: https://cdnjs.cloudflare.com; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Cross-Origin-Opener-Policy: same-origin

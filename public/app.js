@@ -4,7 +4,7 @@
 (function () {
   "use strict";
 
-  if (window.pdfjsLib) {
+  if (typeof window !== "undefined" && window.pdfjsLib) {
     pdfjsLib.GlobalWorkerOptions.workerSrc =
       "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
   }
@@ -34,6 +34,22 @@
     triggerDownloadBlob(new Blob([bytes], { type: "application/pdf" }), clean);
   }
 
+  /* Escape a string for safe interpolation into HTML markup.
+     Prefer textContent / DOM construction; this exists for the rare
+     case a markup string is unavoidable. */
+  function escapeHtml(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  /* Deprecated: kept only so existing callers do not break. It destroys
+     non-ASCII text, so new code must use encodeTextForPdf() (which
+     reports what it cannot represent) or a Unicode-preserving output
+     such as RTF/CSV instead. */
   function sanitizeAscii(text) {
     return String(text || "").replace(/[^\x20-\x7E]/g, " ");
   }
@@ -42,11 +58,109 @@
     return String(text || "").split(/\r?\n/);
   }
 
+  /* ---- Unicode handling for PDFs built with a standard (WinAnsi) font ----
+     pdf-lib's StandardFonts use WinAnsi encoding: Latin-1 plus a set of
+     punctuation/symbols. Characters outside that repertoire cannot be
+     drawn with Helvetica. Rather than silently blanking them (the old
+     sanitizeAscii behaviour), encodeTextForPdf() keeps everything
+     representable, replaces the rest with a visible "?", and reports
+     exactly which characters were replaced so callers can warn first. */
+  const WIN_ANSI_EXTRA = new Set([
+    0x20ac, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6,
+    0x2030, 0x0160, 0x2039, 0x0152, 0x017d, 0x2018, 0x2019, 0x201c,
+    0x201d, 0x2022, 0x2013, 0x2014, 0x02dc, 0x2122, 0x0161, 0x203a,
+    0x0153, 0x017e, 0x0178,
+  ]);
+  // Lossless-or-nearly equivalents for common characters WinAnsi lacks.
+  const PDF_CHAR_MAP = {
+    "\u00a0": " ", // non-breaking space
+    "\u2011": "-", // non-breaking hyphen
+    "\u2212": "-", // minus sign
+    "\u2192": "->",
+    "\u2190": "<-",
+    "\u2194": "<->",
+    "\u2713": "[ok]",
+    "\u2714": "[ok]",
+    "\u2717": "[x]",
+    "\u2718": "[x]",
+    "\u2605": "*",
+    "\u00ad": "", // soft hyphen
+    "\ufeff": "", // BOM / zero-width no-break space
+    "\u200b": "", // zero-width space
+    "\u200c": "",
+    "\u200d": "",
+  };
+
+  function isRepresentableInPdf(ch) {
+    const cp = ch.codePointAt(0);
+    return (
+      cp === 0x09 ||
+      (cp >= 0x20 && cp <= 0x7e) ||
+      (cp >= 0xa1 && cp <= 0xff) ||
+      WIN_ANSI_EXTRA.has(cp) ||
+      Object.prototype.hasOwnProperty.call(PDF_CHAR_MAP, ch)
+    );
+  }
+
+  /* Returns { text, unrepresentable: [unique chars], replacedCount }.
+     Newlines are preserved; tabs become spaces. */
+  function encodeTextForPdf(text) {
+    const unrepresentable = [];
+    const seen = new Set();
+    let replacedCount = 0;
+    let out = "";
+    for (const ch of String(text == null ? "" : text)) {
+      if (ch === "\n" || ch === "\r") {
+        out += ch;
+      } else if (ch === "\t") {
+        out += "    ";
+      } else if (Object.prototype.hasOwnProperty.call(PDF_CHAR_MAP, ch)) {
+        out += PDF_CHAR_MAP[ch];
+      } else if (isRepresentableInPdf(ch)) {
+        out += ch;
+      } else {
+        out += "?";
+        replacedCount++;
+        if (!seen.has(ch)) {
+          seen.add(ch);
+          unrepresentable.push(ch);
+        }
+      }
+    }
+    return { text: out, unrepresentable, replacedCount };
+  }
+
+  function findUnrepresentableChars(text) {
+    return encodeTextForPdf(text).unrepresentable;
+  }
+
+  /* Human-readable warning, or "" when everything is representable. */
+  function pdfUnicodeWarning(text) {
+    const { unrepresentable, replacedCount } = encodeTextForPdf(text);
+    if (!unrepresentable.length) return "";
+    const sample = unrepresentable.slice(0, 12).join(" ");
+    return (
+      "This PDF uses a standard font that cannot display " +
+      replacedCount +
+      " character(s) (" +
+      sample +
+      (unrepresentable.length > 12 ? " …" : "") +
+      "). They will appear as \"?\" in the PDF. " +
+      "Use an RTF/CSV/text export if you need those characters preserved exactly."
+    );
+  }
+
   async function buildTextPdfBytes(lines, titleText) {
     const { PDFDocument, StandardFonts, rgb } = getPdfLib();
     const pdfDoc = await PDFDocument.create();
     const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
     const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+    if (titleText) {
+      try {
+        pdfDoc.setTitle(String(titleText));
+        pdfDoc.setCreator("Free PDF Studio");
+      } catch (_) {}
+    }
 
     const pageW = 595.28;
     const pageH = 841.89;
@@ -55,11 +169,27 @@
     const lineHeight = 16;
     const maxW = pageW - margin * 2;
 
+    const title = encodeTextForPdf(titleText || "");
+    const src = lines && lines.length ? lines : ["(Empty content)"];
+    const encoded = src.map((raw) => encodeTextForPdf(raw));
+    const unrepresentable = [];
+    const seen = new Set();
+    let replacedCount = 0;
+    for (const part of [title].concat(encoded)) {
+      replacedCount += part.replacedCount;
+      for (const ch of part.unrepresentable) {
+        if (!seen.has(ch)) {
+          seen.add(ch);
+          unrepresentable.push(ch);
+        }
+      }
+    }
+
     let page = pdfDoc.addPage([pageW, pageH]);
     let y = pageH - margin;
 
     if (titleText) {
-      page.drawText(sanitizeAscii(titleText), {
+      page.drawText(title.text, {
         x: margin,
         y,
         size: 15,
@@ -70,25 +200,34 @@
     }
 
     const wrapped = [];
-    const src = lines && lines.length ? lines : ["(Empty content)"];
-    for (const raw of src) {
-      const clean = sanitizeAscii(raw);
-      const words = clean.split(/\s+/).filter(Boolean);
+    for (const part of encoded) {
+      const words = part.text.split(/\s+/).filter(Boolean);
       if (!words.length) {
         wrapped.push("");
         continue;
       }
-      let cur = words[0];
-      for (let i = 1; i < words.length; i++) {
-        const cand = cur + " " + words[i];
+      let cur = "";
+      const pushWord = (word) => {
+        // Break a single word that is wider than the page.
+        let rest = word;
+        while (font.widthOfTextAtSize(rest, fontSize) > maxW && rest.length > 1) {
+          let cut = rest.length - 1;
+          while (cut > 1 && font.widthOfTextAtSize(rest.slice(0, cut), fontSize) > maxW) cut--;
+          wrapped.push(rest.slice(0, cut));
+          rest = rest.slice(cut);
+        }
+        return rest;
+      };
+      for (const word of words) {
+        const cand = cur ? cur + " " + word : word;
         if (font.widthOfTextAtSize(cand, fontSize) <= maxW) {
           cur = cand;
         } else {
-          wrapped.push(cur);
-          cur = words[i];
+          if (cur) wrapped.push(cur);
+          cur = pushWord(word);
         }
       }
-      wrapped.push(cur);
+      if (cur) wrapped.push(cur);
     }
 
     for (const line of wrapped) {
@@ -108,7 +247,119 @@
       y -= lineHeight;
     }
 
-    return await pdfDoc.save();
+    const bytes = await pdfDoc.save();
+    // Callers can (and the converters do) check this and warn the user
+    // instead of silently shipping "?" replacements.
+    bytes.unrepresentableChars = unrepresentable;
+    bytes.replacedCharCount = replacedCount;
+    return bytes;
+  }
+
+  /* ---- Unicode-preserving text outputs (RTF / CSV) ---- */
+
+  /* Escape text for RTF. Non-ASCII becomes \uN? escapes (signed 16-bit,
+     one per UTF-16 code unit, so astral characters use a surrogate pair),
+     which Word/LibreOffice render exactly. */
+  function rtfEscape(text) {
+    let out = "";
+    const str = String(text == null ? "" : text);
+    for (let i = 0; i < str.length; i++) {
+      const code = str.charCodeAt(i);
+      const ch = str[i];
+      if (ch === "\\") out += "\\\\";
+      else if (ch === "{") out += "\\{";
+      else if (ch === "}") out += "\\}";
+      else if (ch === "\n") out += "\\par\n";
+      else if (ch === "\r") {
+        if (str[i + 1] !== "\n") out += "\\par\n";
+      } else if (ch === "\t") out += "\\tab ";
+      else if (code >= 0x20 && code <= 0x7e) out += ch;
+      else out += "\\u" + (code > 32767 ? code - 65536 : code) + "?";
+    }
+    return out;
+  }
+
+  /* pages: [{ pageNumber, text }] -> a complete .rtf document string. */
+  function buildRtfFromPages(pages) {
+    const body = (pages || [])
+      .map((p) => {
+        const text = p.text && p.text.trim() ? p.text : "(No selectable text)";
+        return "{\\b Page " + p.pageNumber + "}\\par\n" + rtfEscape(text) + "\\par\\par\n";
+      })
+      .join("");
+    return (
+      "{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1" +
+      "{\\fonttbl{\\f0\\fnil\\fcharset0 Arial;}}\\f0\\fs22\n" +
+      body +
+      "}"
+    );
+  }
+
+  /* One CSV cell. Also neutralises spreadsheet formula injection: a cell
+     whose first non-space character is =, +, - or @ is prefixed with an
+     apostrophe so Excel/Sheets treat extracted text as text, not a formula. */
+  function csvCell(value) {
+    let str = String(value == null ? "" : value);
+    if (/^\s*[=+\-@\t\r]/.test(str)) str = "'" + str;
+    return '"' + str.replace(/"/g, '""') + '"';
+  }
+
+  /* rows: array of arrays -> CSV string with a UTF-8 BOM (so Excel opens
+     non-ASCII text correctly) and CRLF line endings. */
+  function buildCsv(rows) {
+    return (
+      "\ufeff" +
+      (rows || []).map((row) => row.map(csvCell).join(",")).join("\r\n") +
+      "\r\n"
+    );
+  }
+
+  /* Parse CSV/TSV text (quoted fields, embedded commas/newlines, "" escapes).
+     Delimiter is sniffed from the first non-empty line unless given. */
+  function parseDelimitedText(text, delimiter) {
+    const str = String(text == null ? "" : text).replace(/^\ufeff/, "");
+    let delim = delimiter;
+    if (!delim) {
+      const firstLine = str.split(/\r?\n/).find((l) => l.trim()) || "";
+      delim = firstLine.includes("\t") && !firstLine.includes(",") ? "\t" : ",";
+    }
+    const rows = [];
+    let row = [];
+    let field = "";
+    let inQuotes = false;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (str[i + 1] === '"') {
+            field += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          field += ch;
+        }
+      } else if (ch === '"' && field === "") {
+        inQuotes = true;
+      } else if (ch === delim) {
+        row.push(field);
+        field = "";
+      } else if (ch === "\n" || ch === "\r") {
+        if (ch === "\r" && str[i + 1] === "\n") i++;
+        row.push(field);
+        field = "";
+        rows.push(row);
+        row = [];
+      } else {
+        field += ch;
+      }
+    }
+    if (field !== "" || row.length) {
+      row.push(field);
+      rows.push(row);
+    }
+    return rows.filter((r) => r.some((c) => String(c).trim() !== ""));
   }
 
   async function extractPdfPagesText(arrayBuffer) {
@@ -120,13 +371,21 @@
     for (let p = 1; p <= pdf.numPages; p++) {
       const page = await pdf.getPage(p);
       const content = await page.getTextContent();
-      const joined = content.items
-        .map((it) => it.str)
-        .filter(Boolean)
-        .join(" ")
-        .replace(/\s+/g, " ")
+      // pdf.js marks line ends with hasEOL; honouring it keeps lines
+      // (and therefore RTF/CSV rows) from collapsing into one blob.
+      let text = "";
+      for (const item of content.items) {
+        if (!item || typeof item.str !== "string") continue;
+        text += item.str;
+        text += item.hasEOL ? "\n" : " ";
+      }
+      text = text
+        .split("\n")
+        .map((line) => line.replace(/[ \t]+/g, " ").trim())
+        .filter((line, idx, arr) => line || (idx > 0 && idx < arr.length - 1))
+        .join("\n")
         .trim();
-      out.push({ pageNumber: p, text: joined });
+      out.push({ pageNumber: p, text });
     }
     return out;
   }
@@ -172,6 +431,22 @@
     return { bytes, width: canvas.width, height: canvas.height, previewUrl: jpegDataUrl };
   }
 
+  /* Text of one XML paragraph, keeping tabs and line breaks. */
+  function paragraphText(p) {
+    let out = "";
+    const walk = (node) => {
+      for (const child of node.childNodes || []) {
+        const local = child.localName || "";
+        if (local === "t") out += child.textContent || "";
+        else if (local === "tab") out += "\t";
+        else if (local === "br" || local === "cr") out += "\n";
+        else if (child.childNodes && child.childNodes.length) walk(child);
+      }
+    };
+    walk(p);
+    return out;
+  }
+
   async function extractDocxText(file) {
     if (!window.JSZip) throw new Error("JSZip not loaded.");
     const zip = await JSZip.loadAsync(await file.arrayBuffer());
@@ -180,11 +455,7 @@
     const xmlDoc = new DOMParser().parseFromString(xmlStr, "application/xml");
     const paragraphs = Array.from(xmlDoc.getElementsByTagNameNS("*", "p"));
     return paragraphs
-      .map((p) =>
-        Array.from(p.getElementsByTagNameNS("*", "t"))
-          .map((t) => t.textContent || "")
-          .join("")
-      )
+      .map(paragraphText)
       .filter((line) => line.trim().length > 0)
       .join("\n");
   }
@@ -205,17 +476,17 @@
     for (let i = 0; i < slides.length; i++) {
       const xml = await zip.file(slides[i]).async("string");
       const doc = parser.parseFromString(xml, "application/xml");
-      const texts = Array.from(doc.getElementsByTagNameNS("*", "t"))
-        .map((el) => (el.textContent || "").trim())
+      const lines = Array.from(doc.getElementsByTagNameNS("*", "p"))
+        .map((p) => paragraphText(p).trim())
         .filter(Boolean);
       out.push("=== Slide " + (i + 1) + " ===");
-      out.push(texts.length ? texts.join(" ") : "(Slide without text)");
+      out.push(lines.length ? lines.join("\n") : "(Slide without text)");
       out.push("");
     }
     return out.join("\n");
   }
 
-  window.PdfStudio = {
+  const api = {
     getPdfLib,
     triggerDownloadBlob,
     downloadPdfBytes,
@@ -226,7 +497,21 @@
     normalizeImageForPdf,
     extractDocxText,
     extractPptxText,
+    // Added for the converters / security hardening; existing exports
+    // above keep their names and signatures.
+    escapeHtml,
+    encodeTextForPdf,
+    findUnrepresentableChars,
+    pdfUnicodeWarning,
+    rtfEscape,
+    buildRtfFromPages,
+    csvCell,
+    buildCsv,
+    parseDelimitedText,
   };
+
+  if (typeof window !== "undefined") window.PdfStudio = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();
 
 
@@ -234,6 +519,7 @@
      INSTANT CLICK / NAVIGATION FEEDBACK ON EVERY LINK & PAGE OPEN
      ===================================================================== */
   (function initPageTransitionLoader() {
+    if (typeof document === "undefined") return;
     if (document.getElementById("navLoaderBar")) return;
 
     const bar = document.createElement("div");
@@ -243,7 +529,13 @@
     const pill = document.createElement("div");
     pill.id = "navLoaderPill";
     pill.className = "nav-loader-pill";
-    pill.innerHTML = '<span class="nav-spinner" aria-hidden="true"></span><span id="navLoaderLabel">Opening page...</span>';
+    const spinner = document.createElement("span");
+    spinner.className = "nav-spinner";
+    spinner.setAttribute("aria-hidden", "true");
+    const pillLabel = document.createElement("span");
+    pillLabel.id = "navLoaderLabel";
+    pillLabel.textContent = "Opening page...";
+    pill.append(spinner, pillLabel);
 
     document.addEventListener("DOMContentLoaded", () => {
       document.body.appendChild(bar);
