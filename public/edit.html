@@ -34,10 +34,10 @@
       .seg.edited .seg-text { position:absolute; left:0; top:0; white-space:pre; pointer-events:none; }
       .seg .seg-undo { display:none; position:absolute; top:-9px; right:-9px; width:18px; height:18px; border-radius:50%; border:1px solid #fff; background:#475569; color:#fff; font-size:11px; line-height:1; cursor:pointer; align-items:center; justify-content:center; z-index:12; }
       .seg.edited:hover .seg-undo { display:inline-flex; }
-      .seg-editor-wrap { position:absolute; z-index:40; }
-      .seg-editor { outline:2px solid #2563eb; outline-offset:1px; white-space:pre-wrap; min-width:20px; caret-color:#2563eb; border-radius:2px; box-shadow:0 6px 18px rgba(15,23,42,.22); }
-      .seg-editor-actions { position:absolute; left:0; bottom:100%; margin-bottom:6px; display:flex; gap:4px; background:#0f172a; padding:3px 4px; border-radius:7px; white-space:nowrap; }
-      .seg-editor-actions button { border:0; border-radius:5px; padding:3px 9px; font-size:12px; font-weight:700; cursor:pointer; background:#fff; color:#0f172a; }
+      .seg-editor-wrap { position:absolute; z-index:40; touch-action:manipulation; }
+      .seg-editor { display:block; box-sizing:border-box; border:0; padding:2px 4px; margin:0; resize:none; overflow:hidden; outline:2px solid #2563eb; outline-offset:1px; white-space:pre-wrap; min-width:20px; caret-color:#2563eb; border-radius:2px; box-shadow:0 6px 18px rgba(15,23,42,.22); touch-action:manipulation; }
+      .seg-editor-actions { position:absolute; left:0; bottom:100%; margin-bottom:6px; display:flex; gap:6px; background:#0f172a; padding:4px; border-radius:9px; white-space:nowrap; z-index:41; box-shadow:0 8px 22px rgba(15,23,42,.35); }
+      .seg-editor-actions button { border:0; border-radius:7px; padding:10px 16px; min-height:44px; min-width:44px; font-size:14px; font-weight:700; cursor:pointer; background:#fff; color:#0f172a; touch-action:manipulation; }
       .seg-editor-actions button.ok { background:#16a34a; color:#fff; }
 
       /* ---------- placed items ---------- */

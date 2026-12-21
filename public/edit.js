@@ -738,12 +738,19 @@
           const wrap = document.createElement("div");
           wrap.className = "seg-editor-wrap";
           wrap.style.left = px(opts.x); wrap.style.top = px(opts.y);
-          const ed = document.createElement("div");
+          /* A real textarea, focused synchronously inside the tap/click
+             handler: async focus (setTimeout) does not open the on-screen
+             keyboard on Android Chrome/Brave or iOS Safari. */
+          const ed = document.createElement("textarea");
           ed.className = "seg-editor";
-          ed.contentEditable = "true";
+          ed.rows = 1;
           ed.spellcheck = false;
-          ed.style.minWidth = Math.max(40, opts.w * S.scale) + "px";
-          ed.style.minHeight = Math.max(10, opts.h * S.scale) + "px";
+          ed.setAttribute("autocapitalize", "off");
+          ed.setAttribute("autocomplete", "off");
+          ed.setAttribute("aria-label", "Edit text");
+          const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+          ed.style.width = Math.max(60, opts.w * S.scale + 12) + "px";
+          ed.style.minHeight = Math.max(coarse ? 34 : 10, opts.h * S.scale) + "px";
           ed.style.background = opts.bg || "#ffffff";
           const bar = document.createElement("div");
           bar.className = "seg-editor-actions";
@@ -762,7 +769,7 @@
           }
           api.setStyle = (patch) => { Object.assign(api.style, patch); paint(); };
           api.text = () => {
-            let t = ed.innerText.replace(/\u00a0/g, " ").replace(/\r/g, "");
+            let t = ed.value.replace(/\u00a0/g, " ").replace(/\r/g, "");
             if (!opts.multiline) t = t.replace(/\n+/g, " ");
             else t = t.replace(/\n+$/g, "");
             return t;
@@ -778,18 +785,30 @@
             if (opts.onCancel) opts.onCancel();
           };
           paint();
-          ed.textContent = opts.text || "";
-          ok.addEventListener("pointerdown", (e) => e.stopPropagation());
-          no.addEventListener("pointerdown", (e) => e.stopPropagation());
+          ed.value = opts.text || "";
+          const grow = () => {
+            ed.style.height = "auto";
+            ed.style.height = Math.max(coarse ? 34 : 10, ed.scrollHeight) + "px";
+            try {
+              const ctx = canvas.getContext("2d");
+              ctx.font = ed.style.fontWeight + " " + ed.style.fontSize + " " + ed.style.fontFamily;
+              const w = Math.max(opts.w * S.scale + 12, ctx.measureText(ed.value || " ").width + 16);
+              ed.style.width = Math.min(w, Math.max(120, window.innerWidth - 24)) + "px";
+            } catch (_) {}
+          };
+          ed.addEventListener("input", () => {
+            if (!opts.multiline && /\n/.test(ed.value)) ed.value = ed.value.replace(/\n+/g, " ");
+            grow();
+          });
+          /* Commit/cancel on pointerdown so tapping Done works even if the
+             tap would blur the textarea first; click is a guarded fallback. */
+          ok.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); api.commit(); });
+          no.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); api.cancel(); });
           ok.addEventListener("click", (e) => { e.stopPropagation(); api.commit(); });
           no.addEventListener("click", (e) => { e.stopPropagation(); api.cancel(); });
           wrap.addEventListener("pointerdown", (e) => e.stopPropagation());
           wrap.addEventListener("click", (e) => e.stopPropagation());
-          ed.addEventListener("paste", (e) => {
-            e.preventDefault();
-            const t = (e.clipboardData || window.clipboardData).getData("text");
-            document.execCommand("insertText", false, opts.multiline ? t : t.replace(/\s*\n\s*/g, " "));
-          });
+          /* textarea paste is native; single-line newlines are stripped on input */
           ed.addEventListener("keydown", (e) => {
             e.stopPropagation();
             if (e.key === "Escape") { e.preventDefault(); api.cancel(); }
@@ -797,11 +816,24 @@
           });
           S.editor = api;
           writeControls(api.style);
-          setTimeout(() => {
-            ed.focus({ preventScroll: true });
-            const rng = document.createRange(); rng.selectNodeContents(ed);
-            const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(rng);
-          }, 20);
+          /* Keep Done/Cancel on screen: below the editor when there is no
+             room above (top of page / panned view), shifted left near the
+             right edge. Buttons are >=44px tall (CSS) for touch. */
+          try {
+            const r = wrap.getBoundingClientRect();
+            const stageR = stage.getBoundingClientRect();
+            if (r.top - stageR.top < 64 || r.top < 72) {
+              bar.style.bottom = "auto"; bar.style.top = "100%"; bar.style.marginBottom = "0"; bar.style.marginTop = "6px";
+            }
+            if (r.left + 180 > window.innerWidth) bar.style.left = Math.max(-r.left + 8, window.innerWidth - 188 - r.left) + "px";
+            const vvH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+            if (coarse && (r.bottom > vvH - 8 || r.top < 0)) wrap.scrollIntoView({ block: "center", behavior: "smooth" });
+          } catch (_) {}
+          grow();
+          /* Synchronous focus inside the user-gesture handler so the
+             mobile keyboard actually opens. */
+          ed.focus({ preventScroll: true });
+          try { ed.select(); } catch (_) {}
           return api;
         }
 
@@ -1061,8 +1093,8 @@
           const drawingTool = ["annotate", "whiteout", "shape", "link", "highlight", "underline", "strike", "redact"].includes(S.tool);
           if (!drawingTool && !isBlank(e)) { tap = null; return; }
           if (drawingTool && e.target.closest && e.target.closest("button, .seg-editor-wrap")) { tap = null; return; }
-          finishEditingSync();
           if (drawingTool) {
+            finishEditingSync();
             const p = evToPt(e);
             if (S.tool === "annotate") startStroke(e, p); else startDragCreate(e, p, S.tool);
             tap = null; return;
@@ -1086,6 +1118,10 @@
 
         function doTap(p) {
           const tool = S.tool;
+          /* A short tap on blank space commits any open edit; panning or
+             scrolling (moved pointer) never reaches here, so the edit and
+             keyboard survive while the user repositions the page. */
+          if (tool !== "text") finishEditingSync();
           if (tool === "select") { S.selected = null; renderOverlay(); return; }
           if (tool === "text") { newTextAt(p); return; }
           if (tool === "image") {
