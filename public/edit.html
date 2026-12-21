@@ -4,14 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Online PDF Editor — Free PDF Studio</title>
-    <meta name="description" content="Edit PDF text and add text, images, shapes, signatures, links and form fields for free in your browser. An optional backend you configure can be used for true text replacement; without one, editing stays local." />
+    <meta name="description" content="Edit PDF text and add text, images, shapes, signatures, links and form fields for free, entirely in your browser. No uploads and no sign-up: edited text is removed and replaced on your device." />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Free PDF Studio" />
     <meta property="og:title" content="Online PDF Editor — Free PDF Studio" />
-    <meta property="og:description" content="Edit PDF text and add text, images, shapes, signatures, links and form fields for free in your browser. An optional backend you configure can be used for true text replacement; without one, editing stays local." />
+    <meta property="og:description" content="Edit PDF text and add text, images, shapes, signatures, links and form fields for free, entirely in your browser. No uploads and no sign-up: edited text is removed and replaced on your device." />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="Online PDF Editor — Free PDF Studio" />
-    <meta name="twitter:description" content="Edit PDF text and add text, images, shapes, signatures, links and form fields for free in your browser. An optional backend you configure can be used for true text replacement; without one, editing stays local." />
+    <meta name="twitter:description" content="Edit PDF text and add text, images, shapes, signatures, links and form fields for free, entirely in your browser. No uploads and no sign-up: edited text is removed and replaced on your device." />
     <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js" integrity="sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI" crossorigin="anonymous"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -19,14 +19,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700&family=Orbitron:wght@600;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/style.css" />
     <style>
-      /* ---------- backend bar ---------- */
-      .backend-bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 12px; margin-bottom:10px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; }
-      .backend-bar input { flex:1 1 220px; min-width:180px; }
-      .backend-pill { font-size:.75rem; font-weight:600; padding:3px 8px; border-radius:999px; }
-      .backend-pill.ok { background:#dcfce7; color:#166534; }
-      .backend-pill.warn { background:#fef9c3; color:#854d0e; }
-      .backend-pill.bad { background:#fee2e2; color:#991b1b; }
-
       /* ---------- page + layers ---------- */
       .pdf-sheet-wrap { position:relative; flex:0 0 auto; }
       .pdf-overlay-layer { position:absolute; left:0; top:0; z-index:5; touch-action:pan-x pan-y pinch-zoom; }
@@ -59,17 +51,21 @@
       .doc-item.selected .resize-handle { display:block; }
       .drag-preview { position:absolute; border:1.5px dashed #2563eb; background:rgba(37,99,235,.08); pointer-events:none; }
 
-      /* ---------- native images (backend mode) ---------- */
-      .nimg { position:absolute; box-sizing:border-box; border:2px dashed rgba(37,99,235,.45); background:rgba(37,99,235,.04); touch-action:manipulation; cursor:pointer; }
-      .nimg:hover, .nimg.selected { border:2px solid #2563eb; background:rgba(37,99,235,.12); }
-      .nimg .nimg-bar { position:absolute; top:-30px; left:0; display:none; gap:4px; background:#0f172a; padding:3px 5px; border-radius:7px; z-index:15; white-space:nowrap; }
-      .nimg.selected .nimg-bar { display:inline-flex; }
-      .nimg-bar button { border:0; border-radius:5px; padding:2px 7px; font-size:11px; font-weight:700; cursor:pointer; background:#fff; color:#0f172a; }
-      .nimg-bar button.danger { background:#ef4444; color:#fff; }
-      .nimg-ghost { position:absolute; pointer-events:none; z-index:7; }
-
       .editor-hint { font-size:.78rem; color:var(--muted); padding:6px 12px; background:#fffbeb; border-bottom:1px solid var(--border); }
       .editor-hint:empty { display:none; }
+      .drop-empty { margin:14px; padding:42px 18px; border:2px dashed #94a3b8; border-radius:14px; text-align:center; cursor:pointer; background:rgba(255,255,255,.55); }
+      .drop-empty:hover, .drop-empty.drag-over, .editor-shell.drag-over { border-color:#2563eb; background:rgba(59,130,246,.10); }
+      .drop-empty h2 { margin:0 0 8px; font-size:1.25rem; }
+      .drop-empty p { margin:4px 0; color:var(--muted); }
+      .thumb-strip { display:none; gap:8px; overflow-x:auto; padding:8px 12px; border-bottom:1px solid var(--border); background:rgba(255,255,255,.5); }
+      .thumb-strip.has-pages { display:flex; }
+      .thumb-btn { flex:0 0 auto; border:2px solid transparent; border-radius:8px; background:#fff; padding:3px; cursor:pointer; color:#334155; font-size:11px; }
+      .thumb-btn.active { border-color:#2563eb; }
+      .thumb-btn canvas { display:block; width:54px; height:auto; max-height:76px; object-fit:contain; background:#fff; }
+      .markup-highlight { background:rgba(250,204,21,.45); }
+      .markup-underline { border-bottom:2px solid currentColor; }
+      .markup-strike { background:linear-gradient(to bottom, transparent 48%, currentColor 48%, currentColor 56%, transparent 56%); }
+      .redact-box { background:#111827; color:#fff; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; letter-spacing:.08em; }
     </style>
   </head>
   <body>
@@ -92,28 +88,18 @@
       <div class="panel">
         <h1>Online PDF Editor</h1>
         <p class="hint">
-          Tap any existing text to edit it in place. Use the toolbar to add text, images, shapes, signatures, links and form fields.
+          Drop a PDF here or tap Open PDF, then click any existing text to edit it in place. Everything runs in your browser — your file is never uploaded.
         </p>
 
         <input id="editorPdfInput" class="hidden-input" type="file" accept="application/pdf" />
         <input id="editorImgInput" class="hidden-input" type="file" accept="image/*" />
-        <input id="replaceImgInput" class="hidden-input" type="file" accept="image/*" />
 
-        <details>
-          <summary>Advanced settings (optional backend)</summary>
-          <div class="backend-bar">
-          <span id="backendStatusPill" class="backend-pill warn">Backend: not checked</span>
-          <input id="backendUrlInput" type="url" placeholder="Backend URL (optional) — leave empty for browser-only mode" aria-label="Backend URL (optional)" />
-          <button id="testBackendBtn" type="button" class="btn btn-sm">Connect</button>
-          <p class="hint">Leave this empty to edit entirely in your browser. If you set a backend URL, your PDF is uploaded to that server only when you connect or use backend features (true text/image replacement).</p>
-          </div>
-        </details>
 
         <div class="editor-shell">
           <div class="editor-topbar">
             <div>
               <div id="editorFileTitle" class="editor-file-meta">No PDF loaded yet</div>
-              <div id="editorFileSub" class="editor-file-sub">Tap + Open PDF to start</div>
+              <div id="editorFileSub" class="editor-file-sub">Drop a PDF anywhere in the editor, or tap + Open PDF</div>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button id="openPdfBtn" type="button" class="btn btn-sm btn-primary">+ Open PDF</button>
@@ -131,8 +117,13 @@
             <button type="button" class="sejda-tool-btn" data-tool="shape"><span class="sejda-tool-badge">◇</span><span>Shapes</span></button>
             <button type="button" class="sejda-tool-btn" data-tool="annotate"><span class="sejda-tool-badge">🖍</span><span>Annotate</span></button>
             <button type="button" class="sejda-tool-btn" data-tool="whiteout"><span class="sejda-tool-badge">⬜</span><span>Whiteout</span></button>
+            <button type="button" class="sejda-tool-btn" data-tool="highlight"><span class="sejda-tool-badge">▭</span><span>Highlight</span></button>
+            <button type="button" class="sejda-tool-btn" data-tool="underline"><span class="sejda-tool-badge">U</span><span>Underline</span></button>
+            <button type="button" class="sejda-tool-btn" data-tool="strike"><span class="sejda-tool-badge">S</span><span>Strikethrough</span></button>
+            <button type="button" class="sejda-tool-btn" data-tool="redact"><span class="sejda-tool-badge">■</span><span>Redact</span></button>
             <button type="button" class="sejda-tool-btn" data-tool="undo"><span class="sejda-tool-badge">↶</span><span>Undo</span></button>
-            <button type="button" class="sejda-tool-btn" data-tool="find"><span class="sejda-tool-badge">🔍</span><span>Find</span></button>
+            <button type="button" class="sejda-tool-btn" data-tool="redo"><span class="sejda-tool-badge">↷</span><span>Redo</span></button>
+            <button type="button" class="sejda-tool-btn" data-tool="find"><span class="sejda-tool-badge">🔍</span><span>Find &amp; Replace</span></button>
           </div>
 
           <div id="sejdaStylebar" class="sejda-stylebar">
@@ -178,6 +169,7 @@
               <input id="showSegToggle" type="checkbox" /> Highlight text
             </label>
             <button id="openSignPadBtn" type="button" class="btn btn-sm">Draw Signature</button>
+            <button id="duplicateItemBtn" type="button" class="btn btn-sm" title="Duplicate selected item (Ctrl+D)">Duplicate item</button>
             <span id="activeToolHint" style="margin-left:auto; color:var(--muted); font-size:.75rem;">Active: Select / Move</span>
           </div>
           <div id="editorHint" class="editor-hint"></div>
@@ -187,15 +179,27 @@
               <input id="findQueryInput" type="text" placeholder="Search in current PDF..." style="width:170px;" />
             </label>
             <button id="findRunBtn" type="button" class="btn btn-sm">Search</button>
+            <label>Replace with:
+              <input id="replaceQueryInput" type="text" placeholder="Replacement text..." style="width:170px;" />
+            </label>
+            <button id="replaceAllBtn" type="button" class="btn btn-sm btn-primary">Replace all</button>
             <span id="findResultText" style="font-size:.78rem; font-weight:600; color:#92400e;"></span>
           </div>
 
+          <div id="thumbStrip" class="thumb-strip" aria-label="Page thumbnails"></div>
           <div id="editorStage" class="editor-stage">
+            <div id="dropEmpty" class="drop-empty" role="button" tabindex="0" aria-label="Open a PDF">
+              <h2>Drop your PDF here</h2>
+              <p>or click to choose a file</p>
+              <p>Click existing text to edit it. Add text, images, signatures, shapes, links and forms — all on your device.</p>
+            </div>
             <div class="page-strip-bar">
               <div class="page-nav-group">
                 <button id="prevPageBtn" type="button" class="btn btn-sm" disabled>‹ Prev</button>
                 <span id="pageIndicator">Page 0 / 0</span>
                 <button id="nextPageBtn" type="button" class="btn btn-sm" disabled>Next ›</button>
+              <button id="fitZoomBtn" type="button" class="btn btn-sm" disabled title="Fit page to width (0)">Fit width</button>
+              <span id="zoomLabel" style="font-size:.78rem;font-weight:700;">100%</span>
               </div>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button id="rotatePageBtn" type="button" class="btn btn-sm" disabled>↻ Rotate Page</button>
