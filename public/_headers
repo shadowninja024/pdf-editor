@@ -5,16 +5,17 @@
 #   inline <script>/<style> blocks and style="" attributes. Removing it today
 #   would break those pages. As each page's JS/CSS is extracted to files
 #   (edit.html -> edit.js is done), drop 'unsafe-inline' here.
-# - connect-src allows https: (any host) because the PDF editor lets the user
-#   configure their own optional backend URL, which cannot be known ahead of
-#   time. This weakens exfiltration protection; if a single production
-#   backend is ever fixed, replace https: with that exact origin.
+# - connect-src is limited to CDNs that serve pinned PDF libraries. The
+#   editor lazy-loads PDFium WASM from jsDelivr (SHA-384 verified in code)
+#   to permanently remove edited text on-device; documents are never sent.
+# - script-src allows blob: + 'wasm-unsafe-eval' for that verified PDFium
+#   module and its WebAssembly compilation.
 # - worker-src allows blob: + cdnjs: pdf.js loads its worker from cdnjs and
 #   wraps cross-origin workers in a blob: URL.
 # - img-src allows data:/blob: for locally rendered page thumbnails/previews.
 # - frame-src allows 'self' for the converters' srcdoc live-preview iframes.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https:; worker-src 'self' blob: https://cdnjs.cloudflare.com; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin

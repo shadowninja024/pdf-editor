@@ -1,17 +1,19 @@
 # Free PDF Studio
 
 Browser-based PDF tools (merge, split, compress, organise, watermark,
-convert and edit) with an optional FastAPI + PyMuPDF backend that enables
-true text replacement in the editor.
+convert and edit). The editor needs no backend: pdf.js renders/extracts,
+PDFium WebAssembly (MIT package, Apache-2.0 PDFium) permanently removes
+edited original text on-device, and pdf-lib writes the replacement.
 
 ## Privacy model
 
-- Most tools run **locally in the browser**; files are not uploaded.
-- The editor's true text replacement uses the backend **only when a backend
-  URL is configured**. In that case the PDF is uploaded to that backend for
-  `/inspect` and `/apply-edits`, processed in memory, and not stored by this
-  code. Whoever operates the backend can see uploaded files in transit/at
-  processing time, so only configure a backend you trust.
+- All tools run **locally in the browser**; files are not uploaded.
+- The editor lazy-loads a pinned, SHA-384-verified PDFium WASM build from
+  jsDelivr only when exporting text edits/redactions. The document itself
+  never leaves the device. If that engine cannot load, the editor falls
+  back to covering the original text and warns that it was not removed.
+- The legacy FastAPI backend in `backend/` is no longer used by the editor;
+  it remains only as an optional standalone service.
 - Conversion tools are honest about their output: e.g. CSV → PDF, PDF text →
   CSV, PDF pages → a ZIP of slide images + notes, and PDF metadata/archival
   preparation (not guaranteed PDF/A). Word/PowerPoint → PDF extracts text and
@@ -42,10 +44,8 @@ python3 -m venv .venv
 curl http://127.0.0.1:8000/health
 ```
 
-Then either set `DEFAULT_BACKEND_URL` in `public/edit.js` to your backend
-origin (no trailing slash) before deploying the frontend, or use the
-editor's advanced settings field in the browser (stored in `localStorage`).
-There is intentionally **no default deployed backend URL** in this repo.
+The editor does not call this backend. It is kept for anyone who wants a
+standalone PyMuPDF service; the website works fully without deploying it.
 
 ## Deploy the backend
 
