@@ -119,17 +119,26 @@
         const FONTKIT_SHA384 = "2p6U+1mmqF10USehFeRiyG2ESG9FwIqN+jxULn5w9jjQIihSn9Pt13dVCn/Hawjn";
 
         const cleanFontName = (n) => String(n || "").replace(/^[A-Z]{6}\+/, "").trim();
+        /* Returns {weight, explicit}. explicit=false means the name/flags
+           said nothing (generic subset name like "ArialMT"), so pixel
+           stroke-width evidence may override the 400 default later. */
         function detectWeight(fname, fo) {
-          const low = cleanFontName(fname).toLowerCase().replace(/[\s_-]+/g, "");
-          if (/thin|hairline/.test(low)) return 100;
-          if (/extralight|ultralight/.test(low)) return 200;
-          if (/light/.test(low)) return 300;
-          if (/medium/.test(low)) return 500;
-          if (/semibold|demibold|demi/.test(low)) return 600;
-          if (/extrabold|ultrabold/.test(low)) return 800;
-          if (/black|heavy/.test(low) || (fo && fo.black)) return 900;
-          if (/bold/.test(low) || (fo && fo.bold)) return 700;
-          return 400;
+          const raw = cleanFontName(fname).toLowerCase();
+          const low = raw.replace(/[^a-z0-9]+/g, "");
+          const num = raw.match(/(?:^|[^0-9])([1-9]00)(?:[^0-9]|$)/) || low.match(/w([1-9]00)$/);
+          if (/thin|hairline/.test(low)) return { weight: 100, explicit: true };
+          if (/extralight|ultralight/.test(low)) return { weight: 200, explicit: true };
+          if (/semibold|demibold|demi/.test(low)) return { weight: 600, explicit: true };
+          if (/extrabold|ultrabold/.test(low)) return { weight: 800, explicit: true };
+          if (/black|heavy/.test(low) || (fo && fo.black)) return { weight: 900, explicit: true };
+          if (/bold/.test(low) || (fo && fo.bold)) return { weight: 700, explicit: true };
+          if (/medium/.test(low)) return { weight: 500, explicit: true };
+          if (/light/.test(low)) return { weight: 300, explicit: true };
+          if (num) return { weight: Number(num[1]), explicit: true };
+          const fw = fo && Number(fo.fontWeight || fo.weight);
+          if (fw >= 100 && fw <= 900) return { weight: Math.round(fw / 100) * 100, explicit: true };
+          if (/regular|book|normal/.test(low)) return { weight: 400, explicit: true };
+          return { weight: 400, explicit: false };
         }
         function matchFontKey(origName, family, condensedMetrics) {
           const low = cleanFontName(origName).toLowerCase().replace(/[\s_-]+/g, "");
@@ -444,43 +453,109 @@
             S.renderTask = null;
             if (seq !== S.renderSeq) return;
             if (!S.browserSegs[pg.src]) S.browserSegs[pg.src] = await extractBrowserSegs(page, pg.src);
-            if (pg.rot === 0) sampleSegColors(canvas, S.browserSegs[pg.src], S.scale * S.dpr);
+            if (pg.rot === 0) await ensureColorSample(page, pg.src, intrinsic, canvas, S.scale * S.dpr);
             if (seq !== S.renderSeq) return;
           }
           await renderOverlay();
         }
 
-        /* Sample actual ink + background colours for segments from a rendered
-           page canvas (k = canvas px per PDF point). Ink = median of pixels
-           that differ strongly from the border/background colour. */
+        /* Sample actual ink + background colours and stroke thickness for
+           segments from a rendered page canvas (k = canvas px per PDF
+           point). Colour uses CORE ink pixels only (distance-from-bg in
+           the top band): a plain median over all ink pixels is dominated
+           by anti-aliased edges, which lightens/desaturates the colour
+           (white-on-navy sampled as grey, slate as washed-out grey).
+           Background is the mode of the ring around the segment.
+           When the font name gave no explicit weight, median horizontal
+           ink run length (stem width) normalised by font size classifies
+           regular / semibold / bold. */
         function sampleSegColors(cv, segs, k) {
           try {
             const ctx = cv.getContext("2d", { willReadFrequently: true });
-            const med = (a) => a.length ? a.sort((x, y) => x - y)[Math.floor(a.length / 2)] : 255;
+            const med = (a) => a.length ? a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)] : 255;
+            const pct = (a, q) => a.length ? a.slice().sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * q))] : 0;
             for (const seg of segs || []) {
-              if (seg.colorSampled) continue;
+              if (seg.colorSampled && ((seg.sampleScale || 0) >= 2.5 || k < 2.5)) continue;
               const [x0, y0, x1, y1] = seg.bbox;
-              const X = Math.max(0, Math.floor(x0 * k)), Y = Math.max(0, Math.floor(y0 * k));
-              const W = Math.min(cv.width - X, Math.ceil((x1 - x0) * k)), H = Math.min(cv.height - Y, Math.ceil((y1 - y0) * k));
-              if (W < 2 || H < 2) continue;
+              const pad = clamp((seg.size || 12) * 0.22, 1.5, 4);
+              const X = Math.max(0, Math.floor((x0 - pad) * k)), Y = Math.max(0, Math.floor((y0 - pad) * k));
+              const X2 = Math.min(cv.width, Math.ceil((x1 + pad) * k)), Y2 = Math.min(cv.height, Math.ceil((y1 + pad) * k));
+              const W = X2 - X, H = Y2 - Y;
+              if (W < 3 || H < 3) continue;
+              const ix0 = Math.max(0, Math.floor(x0 * k) - X), iy0 = Math.max(0, Math.floor(y0 * k) - Y);
+              const ix1 = Math.min(W, Math.ceil(x1 * k) - X), iy1 = Math.min(H, Math.ceil(y1 * k) - Y);
               const d = ctx.getImageData(X, Y, W, H).data;
-              const border = [[], [], []], all = [];
+              const pxAt = (x, y) => { const i = (y * W + x) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+              // background: mode (quantised) of ring pixels outside the bbox
+              const buckets = new Map();
               for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-                const i = (y * W + x) * 4, px = [d[i], d[i + 1], d[i + 2]];
-                all.push(px);
-                if (x === 0 || y === 0 || x === W - 1 || y === H - 1) px.forEach((v, c) => border[c].push(v));
+                if (x >= ix0 && x < ix1 && y >= iy0 && y < iy1) continue;
+                const px = pxAt(x, y);
+                const key = (px[0] >> 4) + "," + (px[1] >> 4) + "," + (px[2] >> 4);
+                if (!buckets.has(key)) buckets.set(key, []);
+                buckets.get(key).push(px);
               }
-              const bg = border.map(med);
-              const ink = all.filter((px) => Math.hypot(px[0] - bg[0], px[1] - bg[1], px[2] - bg[2]) > 70);
+              let ring = [];
+              for (const v of buckets.values()) if (v.length > ring.length) ring = v;
+              if (!ring.length) { // bbox fills the sample: fall back to border
+                for (let x = 0; x < W; x++) { ring.push(pxAt(x, 0), pxAt(x, H - 1)); }
+                for (let y = 0; y < H; y++) { ring.push(pxAt(0, y), pxAt(W - 1, y)); }
+              }
+              const bg = [0, 1, 2].map((c) => med(ring.map((px) => px[c])));
               seg.bg = rgbToHex(bg[0], bg[1], bg[2]);
-              if (ink.length >= 3) {
-                const cols = [[], [], []];
-                ink.forEach((px) => px.forEach((v, c) => cols[c].push(v)));
-                seg.colorHex = rgbToHex(med(cols[0]), med(cols[1]), med(cols[2]));
-              } else seg.colorHex = "#000000";
-              seg.colorSampled = true;
+              // ink candidates inside the bbox
+              const cand = [];
+              for (let y = iy0; y < iy1; y++) for (let x = ix0; x < ix1; x++) {
+                const px = pxAt(x, y);
+                const dist = Math.hypot(px[0] - bg[0], px[1] - bg[1], px[2] - bg[2]);
+                if (dist > 36) cand.push({ px, dist, x, y });
+              }
+              if (cand.length < 3) { seg.colorHex = "#000000"; seg.colorSampled = true; seg.sampleScale = k; continue; }
+              const dists = cand.map((c) => c.dist);
+              const coreDist = Math.max(50, pct(dists, 0.95) * 0.82);
+              let core = cand.filter((c) => c.dist >= coreDist);
+              if (core.length < 3) core = cand.slice().sort((a, b) => b.dist - a.dist).slice(0, Math.max(3, cand.length >> 3));
+              seg.colorHex = rgbToHex(
+                med(core.map((c) => c.px[0])), med(core.map((c) => c.px[1])), med(core.map((c) => c.px[2])));
+              // stroke width: horizontal runs of the coverage mask
+              const emPx = Math.max(4, (seg.size || 12) * k);
+              const lo = Math.min(24, coreDist * 0.35), hi = Math.max(lo + 1, coreDist);
+              const mask = new Set();
+              for (const c of cand) if ((c.dist - lo) / (hi - lo) > 0.5) mask.add(c.y * W + c.x);
+              const runs = [];
+              for (let y = iy0; y < iy1; y++) {
+                let run = 0;
+                for (let x = ix0; x <= ix1; x++) {
+                  if (x < ix1 && mask.has(y * W + x)) run++;
+                  else { if (run >= 1 && run <= emPx * 0.34) runs.push(run); run = 0; }
+                }
+              }
+              if (runs.length >= 8) {
+                seg.strokeRatio = Math.round((med(runs) / emPx) * 1000) / 1000;
+                if (!seg.weightExplicit) {
+                  const t = seg.family === "serif" ? [0.1, 0.128]
+                    : seg.family === "condensed" ? [0.108, 0.138] : [0.118, 0.148];
+                  seg.weight = seg.strokeRatio < t[0] ? 400 : seg.strokeRatio < t[1] ? 600 : 700;
+                  seg.is_bold = seg.weight >= 600;
+                }
+              }
+              seg.colorSampled = true; seg.sampleScale = k;
             }
           } catch (_) {}
+        }
+        /* Sample at >=2.5px/pt even when the on-screen zoom is small
+           (mobile fit-width), where AA would corrupt colour/weight. */
+        async function ensureColorSample(page, src, rot, canvas, k) {
+          const segs = S.browserSegs[src] || [];
+          if (!segs.some((seg) => !seg.colorSampled || (seg.sampleScale || 0) < 2.5)) return;
+          if (k >= 2.5) { sampleSegColors(canvas, segs, k); return; }
+          try {
+            const vp = page.getViewport({ scale: 3, rotation: rot });
+            const c = document.createElement("canvas");
+            c.width = Math.max(1, Math.round(vp.width)); c.height = Math.max(1, Math.round(vp.height));
+            await page.render({ canvasContext: c.getContext("2d"), canvas: c, viewport: vp }).promise;
+            sampleSegColors(c, segs, 3);
+          } catch (_) { sampleSegColors(canvas, segs, k); }
         }
 
         /* Text segments straight from pdf.js. */
@@ -520,7 +595,8 @@
               const family = (fo && fo.isMonospace) || /courier|mono|consolas/.test(low) ? "mono"
                 : (fo && fo.isSerifFont) || /times|serif|georgia|garamond|cambria|palatino/.test(low) ? "serif"
                 : condensed ? "condensed" : "sans";
-              const weight = detectWeight(fname, fo);
+              const dw = detectWeight(fname, fo);
+              const weight = dw.weight;
               const bold = weight >= 600;
               const italic = !!(fo && fo.italic) || /italic|oblique/.test(low);
               const matchKey = matchFontKey(fname, family, condensed);
@@ -541,7 +617,7 @@
                 id: "p" + src + "_" + out.length, text: it.str, fontName: it.fontName,
                 bbox: bboxOf(origin, dir, up, w, size), origin, dir, up, angle, textWidth: w,
                 size: Math.round(size * 100) / 100, font: cleanFontName(fname), family, is_bold: bold, is_italic: italic,
-                weight, matchKey,
+                weight, weightExplicit: dw.explicit, matchKey,
                 color: 0, colorHex: "#000000", bg: "#ffffff", mode: "browser",
               };
               out.push(seg); prev = seg;
@@ -614,6 +690,8 @@
           const [x0, y0, x1, y1] = r.v;
           const box = document.createElement("div");
           box.className = "seg" + (edit ? " edited" : "");
+          box.dataset.color = r.seg.colorHex || ""; box.dataset.weight = String(r.seg.weight || "");
+          box.dataset.font = r.seg.font || ""; box.dataset.stroke = String(r.seg.strokeRatio || "");
           box.style.left = px(x0); box.style.top = px(y0);
           box.style.width = Math.max(10, (x1 - x0) * S.scale) + "px"; box.style.height = Math.max(8, (y1 - y0) * S.scale) + "px";
           if (!editable) box.style.pointerEvents = "none";
@@ -1239,18 +1317,18 @@
         /* --------------------------------------------------- FIND & REPLACE */
         async function ensureAllSegments() {
           for (let src = 0; src < S.pdf.numPages; src++) {
-            if (S.browserSegs[src] && S.browserSegs[src].every((seg) => seg.colorSampled)) continue;
+            if (S.browserSegs[src] && S.browserSegs[src].every((seg) => seg.colorSampled && (seg.sampleScale || 0) >= 2.5)) continue;
             const page = await S.pdf.getPage(src + 1);
             const vp1 = page.getViewport({ scale: 1 });
             S.baseDims[src] = { W: vp1.width, H: vp1.height };
             S.pageRot[src] = page.rotate || 0;
             if (!S.browserSegs[src]) S.browserSegs[src] = await extractBrowserSegs(page, src);
-            if (S.browserSegs[src].some((seg) => !seg.colorSampled)) {
-              const vp = page.getViewport({ scale: 2 });
+            if (S.browserSegs[src].some((seg) => !seg.colorSampled || (seg.sampleScale || 0) < 2.5)) {
+              const vp = page.getViewport({ scale: 3, rotation: page.rotate || 0 });
               const c = document.createElement("canvas");
               c.width = Math.max(1, Math.round(vp.width)); c.height = Math.max(1, Math.round(vp.height));
               await page.render({ canvasContext: c.getContext("2d"), canvas: c, viewport: vp }).promise;
-              sampleSegColors(c, S.browserSegs[src], 2);
+              sampleSegColors(c, S.browserSegs[src], 3);
             }
           }
         }
