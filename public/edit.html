@@ -39,15 +39,6 @@
       .seg-editor-actions { position:absolute; left:0; bottom:100%; margin-bottom:6px; display:flex; gap:6px; background:#0f172a; padding:4px; border-radius:9px; white-space:nowrap; z-index:41; box-shadow:0 8px 22px rgba(15,23,42,.35); }
       .seg-editor-actions button { border:0; border-radius:7px; padding:10px 16px; min-height:44px; min-width:44px; font-size:14px; font-weight:700; cursor:pointer; background:#fff; color:#0f172a; touch-action:manipulation; }
       .seg-editor-actions button.ok { background:#16a34a; color:#fff; }
-      /* Mobile bottom edit bar: large tappable input that natively opens
-         the keyboard when tapped directly, anchored above it via
-         visualViewport (bottom offset set in edit.js). */
-      .seg-editor-preview { box-sizing:border-box; padding:2px 4px; outline:2px solid #2563eb; outline-offset:1px; white-space:pre-wrap; word-break:break-word; min-width:20px; border-radius:2px; box-shadow:0 6px 18px rgba(15,23,42,.22); pointer-events:none; }
-      .mobile-edit-bar { position:fixed; left:0; right:0; bottom:0; z-index:9999; display:flex; gap:8px; align-items:stretch; box-sizing:border-box; padding:10px 10px calc(10px + env(safe-area-inset-bottom, 0px)); background:#0f172a; box-shadow:0 -8px 28px rgba(15,23,42,.45); }
-      .mobile-edit-input { flex:1 1 auto; min-width:0; box-sizing:border-box; font-size:16px; line-height:1.35; min-height:48px; max-height:96px; padding:12px; border-radius:10px; border:2px solid #2563eb; background:#fff; color:#0f172a; resize:none; overflow-y:auto; touch-action:manipulation; }
-      .mobile-edit-bar button { flex:0 0 auto; border:0; border-radius:10px; padding:10px 14px; min-height:48px; min-width:52px; font-size:15px; font-weight:700; cursor:pointer; background:#fff; color:#0f172a; touch-action:manipulation; }
-      .mobile-edit-bar button.ok { background:#16a34a; color:#fff; }
-
       /* ---------- placed items ---------- */
       .doc-item { position:absolute; box-sizing:border-box; touch-action:none; }
       .doc-item.selected { outline:2px solid #2563eb; outline-offset:1px; }
