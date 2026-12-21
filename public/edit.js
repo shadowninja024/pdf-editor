@@ -74,14 +74,158 @@
         const hexToInt = (h) => parseInt((h || "#000000").replace("#", ""), 16) || 0;
         const rgbToHex = (r, g, b) => "#" + [r, g, b].map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0")).join("");
 
-        function fontStack(family, bold, italic) {
+        function fontStack(family, bold, italic, st) {
           const base =
             family === "serif" ? 'Georgia, "Times New Roman", Times, serif'
             : family === "mono" ? 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Courier New", monospace'
+            : family === "condensed" ? '"Arial Narrow", "Roboto Condensed", "Liberation Sans Narrow", Arial, sans-serif'
             : 'Arial, Helvetica, "Liberation Sans", system-ui, sans-serif';
-          return { fontFamily: base, fontWeight: bold ? "700" : "400", fontStyle: italic ? "italic" : "normal" };
+          const weight = (st && st.weight) || (bold ? 700 : 400);
+          let fontFamily = base;
+          if (st && (st.matchKey || st.family)) {
+            const resolved = ensurePreviewFont(Object.assign({}, st, { family, weight, bold, italic }));
+            if (resolved) fontFamily = '"' + previewFontName(resolved) + '", ' + base;
+          }
+          return { fontFamily, fontWeight: String(weight), fontStyle: italic ? "italic" : "normal" };
         }
         const weightName = (b, i) => (b && i ? "bolditalic" : b ? "bold" : i ? "italic" : "regular");
+
+        /* ------------------------------------------------ FONT MATCHING
+           Edited text must keep the original font, size and thickness.
+           The embedded original is usually a subset (missing glyphs for
+           new text) and often proprietary, so we substitute the
+           metric-compatible open font (Calibri->Carlito, Arial->Arimo,
+           Times->Tinos, Courier->Cousine, Cambria->Caladea,
+           Georgia->Gelasio, condensed->Roboto Condensed, ...), load the
+           SAME pinned TTF for preview (FontFace) and embed it on export
+           (fontkit), at the exact original size and nearest weight.
+           Every TTF is SHA-256 verified before use; any failure falls
+           back to the standard PDF fonts. */
+        const FONT_FILES = {
+          "arimo":{pkg:"arimo",ver:"0.4.3",label:"Arimo",w:{400:["400Regular/Arimo_400Regular.ttf","88cc899855d30f9c779b73c3319d0e077b098f927187aafce11ca029add707a6","400Regular_Italic/Arimo_400Regular_Italic.ttf","6bd2c6a6fa87f4566cf0a92c5834884597acbd7be9719e550837865ac4167a42"],500:["500Medium/Arimo_500Medium.ttf","d7da3d766ed7121c8f1f318a4d123bd98cbaa28b3bef16870b06e746281cb088","500Medium_Italic/Arimo_500Medium_Italic.ttf","a03b6ed8879e93a96594e6c480ebb0865fc156bcf848997b43ef844e644f31e4"],600:["600SemiBold/Arimo_600SemiBold.ttf","082e624feb8e58a2aec688bbf8c24aedb37ff07418fdace66c42f270c4d8312d","600SemiBold_Italic/Arimo_600SemiBold_Italic.ttf","26d007cc8693e735ab37079bcdb59a5a8f31f1603e98ad97df5d61af154ff82c"],700:["700Bold/Arimo_700Bold.ttf","ec96ac9fdd94766f66f6140c1375bf011577558f88d43f76b3b59307d2a6bca3","700Bold_Italic/Arimo_700Bold_Italic.ttf","b42b19c10bf5d526f00068303a643282c3df55a79c6fa2eea80b4a078a4a705a"]}},
+          "carlito":{pkg:"carlito",ver:"0.4.1",label:"Carlito",w:{400:["400Regular/Carlito_400Regular.ttf","ca019755404c45627a8566915df99068949dc32ee2bce48d6aeee7542d2a0a89","400Regular_Italic/Carlito_400Regular_Italic.ttf","074cd1b89d53765d90d0ed3b4bfe49523efaaf4f3f430c006bc3233778b0ebb5"],700:["700Bold/Carlito_700Bold.ttf","51edbfa32d8af939913ae1f4ad0a5173e32083499218c133384638090295f0b0","700Bold_Italic/Carlito_700Bold_Italic.ttf","25f5672c1985d168d6bc2973864fc5a7e374bb95fe8d0f91cff47ae17fa67691"]}},
+          "caladea":{pkg:"caladea",ver:"0.4.2",label:"Caladea",w:{400:["400Regular/Caladea_400Regular.ttf","59faf27a90dee5c1b7813b12b26c725ea88adc1bfe37b0ac8e0b8b32a5732c2a","400Regular_Italic/Caladea_400Regular_Italic.ttf","669e65b265d40899b59d7f3531ca136b7e0fda80a3d1b5d47bbe7825be81fbe3"],700:["700Bold/Caladea_700Bold.ttf","11d1e1dc461d1e491b6a396d91934c3bb09d06a77cc3d21ad0b10346c39c3ec2","700Bold_Italic/Caladea_700Bold_Italic.ttf","93d7c2003fe3fd8381cbd518af6cc2f4b510a37c7741c49a95893b6da8edbbc7"]}},
+          "tinos":{pkg:"tinos",ver:"0.4.2",label:"Tinos",w:{400:["400Regular/Tinos_400Regular.ttf","924ef269e73da94c1803ff68877f5d998dd16605c5ffad82ee181034f8a1fffe","400Regular_Italic/Tinos_400Regular_Italic.ttf","4a52de5bcf70e37bd71949f8a85302b75795a1943aedffbbee4f2db7744e1c81"],700:["700Bold/Tinos_700Bold.ttf","576a19b5dc026cafe6ae8fde4c849588dae6475cf5d912cebdf2827388c43ad9","700Bold_Italic/Tinos_700Bold_Italic.ttf","10c90ef7896d758923c06a1485d7824cdb457466da0bf7d42f81c5228931281b"]}},
+          "cousine":{pkg:"cousine",ver:"0.4.3",label:"Cousine",w:{400:["400Regular/Cousine_400Regular.ttf","ca2264d6750d6c47df703be4486361a37ab943d42de6ea2bf794b7c7af767799","400Regular_Italic/Cousine_400Regular_Italic.ttf","f1626b7287db36af8ba2ff88840c82f121f4cbda8971fe3f717f975e9fd782a8"],700:["700Bold/Cousine_700Bold.ttf","f03c46c4bc5c0a3af4a1f4fbe5e3e16954581cced05cea20b3bffe12740d99d3","700Bold_Italic/Cousine_700Bold_Italic.ttf","acb798f3629cda0041fbd6234237cf549a1b932792f2a71b0986eb3e1382ed37"]}},
+          "gelasio":{pkg:"gelasio",ver:"0.4.1",label:"Gelasio",w:{400:["400Regular/Gelasio_400Regular.ttf","44aae47442ad39e623788930f38f1e702febcf094c284c5058bf49f7da23de9a","400Regular_Italic/Gelasio_400Regular_Italic.ttf","2b24b3d41c06d030a31db6610454595775e572a2992d73171cab783407d202a8"],500:["500Medium/Gelasio_500Medium.ttf","9768a7772099ba233e1949e8a269bafca114056adc511d8b02c2b52ddc60bbd2","500Medium_Italic/Gelasio_500Medium_Italic.ttf","943f55fdea21b498ff2a85139097897ccf2e9a69b8f71c7bb7b39b738a468197"],600:["600SemiBold/Gelasio_600SemiBold.ttf","32a15f95f080df0aca6575a29fed38ec1d8f1309c7d7f4dd815ca29819dbc99b","600SemiBold_Italic/Gelasio_600SemiBold_Italic.ttf","3b4921d46e1ce605348b45c66d9ca9c81758f33addf23770926b426942191145"],700:["700Bold/Gelasio_700Bold.ttf","fade86eca52203e2ccaf9aee494aa4b0335589879738c47e9d92a53630696d10","700Bold_Italic/Gelasio_700Bold_Italic.ttf","24f1cb5cf5f765acc5d744a54a6c5dfe34723e58842f5b1b696716497e032852"]}},
+          "roboto":{pkg:"roboto",ver:"0.4.3",label:"Roboto",w:{300:["300Light/Roboto_300Light.ttf","cce4405e885544376ce20621001274e2ac9080a171ad4d2e097bf04d790157ea","300Light_Italic/Roboto_300Light_Italic.ttf","8711097e1a718e29d5cfde77c529b168fe96a0de38bb3c9d8d484f5bbc36bb01"],400:["400Regular/Roboto_400Regular.ttf","15256405ecb0d880678833a582760efad538ab2932318b52c8105b267d159459","400Regular_Italic/Roboto_400Regular_Italic.ttf","6a372c348dc20c246b92d60b9bda3c0a9ffedc129790ed3f31faf89daa99d793"],500:["500Medium/Roboto_500Medium.ttf","79343dc641a2e8d48a703a4667b71fc8dc6565cc8ce47dfc34fc52c12aadbf38","500Medium_Italic/Roboto_500Medium_Italic.ttf","1bdb6f190ea0b5a41f333e276a5fcf26244dbc621a5d2077144dbf5a39f0ef83"],600:["600SemiBold/Roboto_600SemiBold.ttf","32fe2086b0e54eca85a68eb74e3d89bb16a7ffe59085d6dc7d079f5b3c26d6ab","600SemiBold_Italic/Roboto_600SemiBold_Italic.ttf","d39ce04ed4833809795c4d83d8e66e91aaa687db9023b86e80c92e48395cd7d4"],700:["700Bold/Roboto_700Bold.ttf","4aaf8c5b661a386998c2e70cf2b87e2440f5404e0b8fd81164f0413fb3435ec6","700Bold_Italic/Roboto_700Bold_Italic.ttf","c6a5e7c224d3bf6698e5d3c124f0f0220cad20d5d413920447a96f033a0292ee"],800:["800ExtraBold/Roboto_800ExtraBold.ttf","43d5ce98c58336045220fa1dac2bd22281b1aab3eca66785cb34eb3ad1dfe1a5","800ExtraBold_Italic/Roboto_800ExtraBold_Italic.ttf","14cf06159e9f486267d4892fbe38ab0806d596c9a9a3c664c69bf2b863c5c7d8"],900:["900Black/Roboto_900Black.ttf","27bccdc7ead7eb5754e950c4c4eaa9a35f2b4ae1a29164921017285bebb82a02","900Black_Italic/Roboto_900Black_Italic.ttf","c3e3432dd52e1b566c410408f7625e14b7702f5b9e05cc478936297ca488fe0e"]}},
+          "roboto-condensed":{pkg:"roboto-condensed",ver:"0.4.2",label:"Roboto Condensed",w:{300:["300Light/RobotoCondensed_300Light.ttf","5db61710892b153666e0b71ebfa62eb0e5328fc9c4474f871800adc2e5c9a9f1","300Light_Italic/RobotoCondensed_300Light_Italic.ttf","0e329cd64351654740a78643dd27495d2564ac5951a0febf134ce6ed9aaaa0d0"],400:["400Regular/RobotoCondensed_400Regular.ttf","3d77ebb1e496ddf072704e61b6c9f82768a4c60a0f063936eb1964f93237d2b5","400Regular_Italic/RobotoCondensed_400Regular_Italic.ttf","f43920e09679a6881f03d8b3bd8185cb394773e89f6bfd13950aa18c4a709bf5"],500:["500Medium/RobotoCondensed_500Medium.ttf","a41b11eeca3538f8f4440d1e9463cad692bbf6a06eef55e2eb17822a5e8bf9a8","500Medium_Italic/RobotoCondensed_500Medium_Italic.ttf","d8b3c2ef348ec42a7856c775f048c20bb82294500a4663b16438d66ea6c56327"],600:["600SemiBold/RobotoCondensed_600SemiBold.ttf","de596195f5f17d854dfafda755e17322ad368c4ea727570fa8cc7ad3b3404b32","600SemiBold_Italic/RobotoCondensed_600SemiBold_Italic.ttf","03f0e6698f56216a00c4833e2bcbfd42e1e5c8afc554f3a835d666a843af9b5f"],700:["700Bold/RobotoCondensed_700Bold.ttf","b5144f9355fa2a666404583399b7ccffda4c9491a201e9740cd5b00656281611","700Bold_Italic/RobotoCondensed_700Bold_Italic.ttf","78e0a46011374e148729f4e59caef6808c789734145d64d9fdcfa4854da51ebf"],800:["800ExtraBold/RobotoCondensed_800ExtraBold.ttf","31c4a19ee1e974ba3cadca6db5af63128dd3dd48ddba914ed6e2ff10643aa8c2","800ExtraBold_Italic/RobotoCondensed_800ExtraBold_Italic.ttf","163a3b327474abe9dcac78d143117ceddcacf4de4aadb80f830044d02ca2017e"],900:["900Black/RobotoCondensed_900Black.ttf","645e05c380667bbd9160e28c3cde811753272d0d86667cb63a739fb6edf876f0","900Black_Italic/RobotoCondensed_900Black_Italic.ttf","698cea606a39925a7e0bf5790cec6353571faeffdc1b514b6d5f1e0e499a6004"]}},
+          "open-sans":{pkg:"open-sans",ver:"0.4.2",label:"Open Sans",w:{300:["300Light/OpenSans_300Light.ttf","0ceb0091b5426ef576c9e8f9f17fb010c3bddbb405250742887eeba92b382b4d","300Light_Italic/OpenSans_300Light_Italic.ttf","a76fba7c9af22f79197d92933a062ce686ef691d26b075880041a69c8c510268"],400:["400Regular/OpenSans_400Regular.ttf","33e93bec67d91c396876db50694213802a39e43a911bb5c22322f0dbdf4d5e43","400Regular_Italic/OpenSans_400Regular_Italic.ttf","dd74eb2d271b57ef5c382a97403818715bfb6b1d53d7fa6da9c88336763651fb"],500:["500Medium/OpenSans_500Medium.ttf","23e3e3945f88eaeb3152fc70eab7377e0c76f3a3c28f2f24b041f87fb8b001a3","500Medium_Italic/OpenSans_500Medium_Italic.ttf","4033e6aa44ec9e7555707b1db0fda677aaef877522e3888a9d4b998e1827172a"],600:["600SemiBold/OpenSans_600SemiBold.ttf","126a7c4db92d11e83360fb8cb120b880a5a619845fd545a7556d41e96d1aa9e7","600SemiBold_Italic/OpenSans_600SemiBold_Italic.ttf","c8835e06674734947f3efed7550096ed07f84789d97e5c20db86b761de81c262"],700:["700Bold/OpenSans_700Bold.ttf","5f4c6f0c6beae94863a099a7a538059c480f91587f1abffc06552e9fa3a44f40","700Bold_Italic/OpenSans_700Bold_Italic.ttf","c7e0a936ff0f08b6726cf205126a5e6dd6ae1340111325f7e86cbba1408e82d7"],800:["800ExtraBold/OpenSans_800ExtraBold.ttf","1c5a37e45cdeb42a94314e7beb51d8027edca0bc7e2b42f218e34475df974aa3","800ExtraBold_Italic/OpenSans_800ExtraBold_Italic.ttf","5beb62f58f3498e15301f0dc9258b551bf7c7f1011c63e8b927c1dd97b2669d4"]}},
+          "lato":{pkg:"lato",ver:"0.4.1",label:"Lato",w:{300:["300Light/Lato_300Light.ttf","fb5343c4375c38b1c3026336d355335e6a5b8531cbc9c6506eb4b6f6d67c152f","300Light_Italic/Lato_300Light_Italic.ttf","6d5176f3babd0ccba79845088f8e9ede5dbb7b408fb40161963daa95a71cef2e"],400:["400Regular/Lato_400Regular.ttf","e82542aed8293f49fc83c4aaea566b1f6b4fc7a9ab5da11e6fb9bc0973b5324b","400Regular_Italic/Lato_400Regular_Italic.ttf","3be26bf6973f49df6a7dfd130041017354342bfbb023e6b9610b42daeba6de34"],700:["700Bold/Lato_700Bold.ttf","d7f0b7f2570f2f28b504da1181b4d71b1420b10be2c4fd690927f1c8ee3b19c3","700Bold_Italic/Lato_700Bold_Italic.ttf","e38611f4c0ff3251a58fe751991c39784d8f9be420b004891e0b9277228ec32f"],900:["900Black/Lato_900Black.ttf","abf64cfa14645043a7c33f76435125f8b3de79c510adb938a1c16085518d4341","900Black_Italic/Lato_900Black_Italic.ttf","e1eb271de3a571d566e534d3e521cfa46becfc789821257bc347455167d586f3"]}},
+          "montserrat":{pkg:"montserrat",ver:"0.4.2",label:"Montserrat",w:{300:["300Light/Montserrat_300Light.ttf","963d772c9c44b3c401b257d693ad26006fc7bd54215957d51356b40e36353f84","300Light_Italic/Montserrat_300Light_Italic.ttf","02c8b14a1dc4f0b5920364ea7ccd966476e7450f22fc54e05e370fdfe6609141"],400:["400Regular/Montserrat_400Regular.ttf","ef9cf99f0175bef530b88934bd904fcf56f773cec6fd4dfb8ccaf7ce2bbd395e","400Regular_Italic/Montserrat_400Regular_Italic.ttf","7e87c0f96b39fbb919b30aef8991323d0b257649f391e6456bcf03c231448f49"],500:["500Medium/Montserrat_500Medium.ttf","cd161cba3a3cdcf68ad721920fcd164c87e7b7cc9e6bad510278c3fa378d91d2","500Medium_Italic/Montserrat_500Medium_Italic.ttf","6fff5b96f46799dd903d5cbf99f0901d3077e5b99843e5a92b6a3a324b6dd99f"],600:["600SemiBold/Montserrat_600SemiBold.ttf","9c4db3814875410e7d64fdc8e69676c3b84968bb15bf3ace8b3944c59fbc56b6","600SemiBold_Italic/Montserrat_600SemiBold_Italic.ttf","f858d3964389a4e45eb340d9d35c0f4515ec7ee35d079e3800a5c22d9c697d50"],700:["700Bold/Montserrat_700Bold.ttf","7fa93d7daa5c2f881a6727229c211782de6b76008fbd6346b3d7664e8fc83f43","700Bold_Italic/Montserrat_700Bold_Italic.ttf","001a59b0f2c541080033b83ca6dfacce03095d99caa3594835f51b7c6d9ce758"],800:["800ExtraBold/Montserrat_800ExtraBold.ttf","5cf0a23133ccce35f9e115b8dbbf90434201827bc2465d12f9d91bbf02cf9466","800ExtraBold_Italic/Montserrat_800ExtraBold_Italic.ttf","45ce93da96fbcff5547cf081bc979cd525c3567bd732f830febde8f29f2bffd2"],900:["900Black/Montserrat_900Black.ttf","b48e6741b9889ede4ffe3d8acfda3e6917c62127537b19fe7206cba04e6ebb63","900Black_Italic/Montserrat_900Black_Italic.ttf","0630ee6bc069c14d288cdec9e35227e140dd9272dd43db3e54a0e78ea3db3052"]}},
+          "inter":{pkg:"inter",ver:"0.4.3",label:"Inter",w:{300:["300Light/Inter_300Light.ttf","b5d77067f596f8869f856ce593975c870af67421c8ed3854e88a861a47f3f422","300Light_Italic/Inter_300Light_Italic.ttf","2a10723dcb34bd195277a92db8589c8c0b0404e76704687bf2037a6c04f10848"],400:["400Regular/Inter_400Regular.ttf","a414b48aa577ef2c62ebb135341ddeef33ee26a4f5dc9f787f93c1aab08ebb50","400Regular_Italic/Inter_400Regular_Italic.ttf","c8c09e4bd08de7b901b4561f16ce9bb1ab3ffa420cfaef9f2a40286e14300e75"],500:["500Medium/Inter_500Medium.ttf","f1738576525e86db1d5cf63a6c1b56e0a7e2a2898b499ac93db95f2e7a9f9cd5","500Medium_Italic/Inter_500Medium_Italic.ttf","4da3a591da4809ef65d0ffc0085c50a859723c5574aa5608c1b7175d2dce33e1"],600:["600SemiBold/Inter_600SemiBold.ttf","f30e9d2574c3bec5144347ff965f9841c8f06857f0b7383000f8c9489a161841","600SemiBold_Italic/Inter_600SemiBold_Italic.ttf","70decc884a5641a35126dc6b7926235f888e7633691259e007ab45d01f09632c"],700:["700Bold/Inter_700Bold.ttf","fbe825cbfc749317f57a1433d3905aa9d3f388732fd29b8e8a36f34845e3bc3e","700Bold_Italic/Inter_700Bold_Italic.ttf","bcc655acbd25f44eed4894f3c65f836503476db411c540d8dd5b616ef60c1825"],800:["800ExtraBold/Inter_800ExtraBold.ttf","1b9fab96ffc7bca31a9d4cd4d660cce80b94695908ec7613afdece2b8cf803c2","800ExtraBold_Italic/Inter_800ExtraBold_Italic.ttf","952cccc4badf3d0ea5aed7e1b2434238692c196b91f94510ef8a2271a2547f13"],900:["900Black/Inter_900Black.ttf","1361749967ed6df22a31a2f320153a931b4154d7e3755d05fb98ed76bd35cb8c","900Black_Italic/Inter_900Black_Italic.ttf","9b8d51a64c80772802bfe1581893f841f748e699f2701d1ff88805c14a148448"]}}
+        };
+        const FONTKIT_URL = "https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js";
+        const FONTKIT_SHA384 = "2p6U+1mmqF10USehFeRiyG2ESG9FwIqN+jxULn5w9jjQIihSn9Pt13dVCn/Hawjn";
+
+        const cleanFontName = (n) => String(n || "").replace(/^[A-Z]{6}\+/, "").trim();
+        function detectWeight(fname, fo) {
+          const low = cleanFontName(fname).toLowerCase().replace(/[\s_-]+/g, "");
+          if (/thin|hairline/.test(low)) return 100;
+          if (/extralight|ultralight/.test(low)) return 200;
+          if (/light/.test(low)) return 300;
+          if (/medium/.test(low)) return 500;
+          if (/semibold|demibold|demi/.test(low)) return 600;
+          if (/extrabold|ultrabold/.test(low)) return 800;
+          if (/black|heavy/.test(low) || (fo && fo.black)) return 900;
+          if (/bold/.test(low) || (fo && fo.bold)) return 700;
+          return 400;
+        }
+        function matchFontKey(origName, family, condensedMetrics) {
+          const low = cleanFontName(origName).toLowerCase().replace(/[\s_-]+/g, "");
+          if (/calibri|carlito/.test(low)) return "carlito";
+          if (/cambria|caladea/.test(low)) return "caladea";
+          if (/georgia|gelasio/.test(low)) return "gelasio";
+          if (/times|tinos|liberationserif|nimbusroman/.test(low)) return "tinos";
+          if (/courier|cousine|liberationmono/.test(low)) return "cousine";
+          if (/robotocondensed|arialnarrow|liberationsansnarrow|condensed|narrow|oswald|bebas|anton/.test(low)) return "roboto-condensed";
+          if (/roboto/.test(low)) return "roboto";
+          if (/opensans/.test(low)) return "open-sans";
+          if (/lato/.test(low)) return "lato";
+          if (/montserrat/.test(low)) return "montserrat";
+          if (/inter/.test(low)) return "inter";
+          if (/verdana|dejavu/.test(low)) return "open-sans"; // wide humanist sans; closest available
+          if (/arial|helvetica|arimo|liberationsans|tahoma|segoe|notosans/.test(low)) return "arimo";
+          if (condensedMetrics || family === "condensed") return "roboto-condensed";
+          if (family === "serif") return "tinos";
+          if (family === "mono") return "cousine";
+          return "arimo";
+        }
+        const genericMatchKey = (family) => family === "serif" ? "tinos" : family === "mono" ? "cousine" : family === "condensed" ? "roboto-condensed" : "arimo";
+        function nearestWeight(key, weight) {
+          const avail = Object.keys((FONT_FILES[key] || {}).w || {}).map(Number);
+          if (!avail.length) return 400;
+          return avail.reduce((best, w) => Math.abs(w - weight) < Math.abs(best - weight) ? w : best, avail[0]);
+        }
+        /* Resolve a style {matchKey,family,weight,bold,italic} to a file. */
+        function resolveFontFile(st) {
+          const key = FONT_FILES[st.matchKey] ? st.matchKey : genericMatchKey(st.family);
+          const want = st.weight || (st.bold ? 700 : 400);
+          const w = nearestWeight(key, want);
+          const entry = FONT_FILES[key].w[w];
+          const useItalic = !!(st.italic && entry[2]);
+          return { key, label: FONT_FILES[key].label, weight: w, italic: useItalic,
+                   path: useItalic ? entry[2] : entry[0], sha256: useItalic ? entry[3] : entry[1],
+                   url: "https://cdn.jsdelivr.net/npm/@expo-google-fonts/" + FONT_FILES[key].pkg + "@" + FONT_FILES[key].ver + "/" + (useItalic ? entry[2] : entry[0]) };
+        }
+        const fontBytesCache = {};   // url -> Promise<ArrayBuffer>
+        async function sha256hex(buf) {
+          const d = await crypto.subtle.digest("SHA-256", buf);
+          return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+        }
+        function fetchFontBytes(resolved) {
+          if (!fontBytesCache[resolved.url]) {
+            fontBytesCache[resolved.url] = (async () => {
+              const r = await fetch(resolved.url);
+              if (!r.ok) throw new Error("font download failed");
+              const buf = await r.arrayBuffer();
+              if (await sha256hex(buf) !== resolved.sha256) throw new Error("font integrity check failed");
+              return buf;
+            })();
+            fontBytesCache[resolved.url].catch(() => { delete fontBytesCache[resolved.url]; });
+          }
+          return fontBytesCache[resolved.url];
+        }
+        const previewFontName = (resolved) => "FPS-" + resolved.key + "-" + resolved.weight + (resolved.italic ? "i" : "");
+        const previewLoaded = {};
+        function ensurePreviewFont(st) {
+          try {
+            const resolved = resolveFontFile(st);
+            const name = previewFontName(resolved);
+            if (!previewLoaded[name]) {
+              previewLoaded[name] = fetchFontBytes(resolved)
+                .then((buf) => new FontFace(name, buf).load())
+                .then((face) => { document.fonts.add(face); })
+                .catch(() => { delete previewLoaded[name]; });
+            }
+            return resolved;
+          } catch (_) { return null; }
+        }
+        let fontkitPromise = null;
+        function loadFontkit() {
+          if (window.fontkit) return Promise.resolve(window.fontkit);
+          if (!fontkitPromise) fontkitPromise = (async () => {
+            const r = await fetch(FONTKIT_URL);
+            if (!r.ok) throw new Error("fontkit download failed");
+            const buf = await r.arrayBuffer();
+            const d = await crypto.subtle.digest("SHA-384", buf);
+            const b64 = btoa(String.fromCharCode(...new Uint8Array(d)));
+            if (b64 !== FONTKIT_SHA384) throw new Error("fontkit integrity check failed");
+            const url = URL.createObjectURL(new Blob([buf], { type: "text/javascript" }));
+            try {
+              await new Promise((res, rej) => {
+                const sc = document.createElement("script");
+                sc.src = url; sc.onload = res; sc.onerror = rej;
+                document.head.appendChild(sc);
+              });
+            } finally { URL.revokeObjectURL(url); }
+            if (!window.fontkit) throw new Error("fontkit did not initialise");
+            return window.fontkit;
+          })();
+          fontkitPromise.catch(() => { fontkitPromise = null; });
+          return fontkitPromise;
+        }
+
 
         async function libsReady() {
           for (let i = 0; i < 100 && (!window.pdfjsLib || !window.PDFLib); i++) await sleep(50);
@@ -371,10 +515,15 @@
               try { if (page.commonObjs.has(it.fontName)) fo = page.commonObjs.get(it.fontName); } catch (_) {}
               const fname = (fo && (fo.name || fo.fallbackName)) || "";
               const low = fname.toLowerCase();
+              const condensed = /condensed|narrow|oswald|bebas|anton/.test(low) ||
+                (it.str.trim().length >= 4 && w > 0 && w / (it.str.trim().length * size) < 0.4);
               const family = (fo && fo.isMonospace) || /courier|mono|consolas/.test(low) ? "mono"
-                : (fo && fo.isSerifFont) || /times|serif|georgia|garamond|cambria|palatino/.test(low) ? "serif" : "sans";
-              const bold = !!(fo && (fo.bold || fo.black)) || /bold|black|heavy/.test(low);
+                : (fo && fo.isSerifFont) || /times|serif|georgia|garamond|cambria|palatino/.test(low) ? "serif"
+                : condensed ? "condensed" : "sans";
+              const weight = detectWeight(fname, fo);
+              const bold = weight >= 600;
               const italic = !!(fo && fo.italic) || /italic|oblique/.test(low);
+              const matchKey = matchFontKey(fname, family, condensed);
               if (prev && prev.fontName === it.fontName && Math.abs(prev.size - size) < 0.3 &&
                   Math.abs(prev.angle - angle) < 1) {
                 const end = [prev.origin[0] + prev.dir[0] * prev.textWidth, prev.origin[1] + prev.dir[1] * prev.textWidth];
@@ -391,7 +540,8 @@
               const seg = {
                 id: "p" + src + "_" + out.length, text: it.str, fontName: it.fontName,
                 bbox: bboxOf(origin, dir, up, w, size), origin, dir, up, angle, textWidth: w,
-                size: Math.round(size * 100) / 100, font: fname, family, is_bold: bold, is_italic: italic,
+                size: Math.round(size * 100) / 100, font: cleanFontName(fname), family, is_bold: bold, is_italic: italic,
+                weight, matchKey,
                 color: 0, colorHex: "#000000", bg: "#ffffff", mode: "browser",
               };
               out.push(seg); prev = seg;
@@ -411,25 +561,20 @@
         const px = (pt) => pt * S.scale + "px";
 
         function segBaseStyle(seg) {
-          return { family: seg.family || "sans", bold: !!seg.is_bold, italic: !!seg.is_italic, size: Number(seg.size) || 12, color: seg.colorHex || intToHex(seg.color) };
+          return { family: seg.family || "sans", bold: !!seg.is_bold, italic: !!seg.is_italic,
+                   weight: seg.weight || (seg.is_bold ? 700 : 400),
+                   matchKey: seg.matchKey || matchFontKey(seg.font || "", seg.family || "sans", seg.family === "condensed"),
+                   origFont: seg.font || "", size: Number(seg.size) || 12, color: seg.colorHex || intToHex(seg.color) };
         }
 
         function paintSegText(host, text, st, v) {
-          const f = fontStack(st.family, st.bold, st.italic);
+          const f = fontStack(st.family, st.bold, st.italic, st);
           host.style.fontFamily = f.fontFamily; host.style.fontWeight = f.fontWeight; host.style.fontStyle = f.fontStyle;
+          // Exact original size and thickness; never stretch or shrink.
           host.style.fontSize = st.size * S.scale + "px"; host.style.color = st.color;
           host.style.lineHeight = (v[3] - v[1]) * S.scale + "px";
+          host.style.transform = "";
           host.textContent = text;
-          // Fit replacement into the original box width, like Sejda does.
-          try {
-            const ctx = canvas.getContext("2d");
-            ctx.font = f.fontWeight + " " + (st.size * S.scale) + "px " + f.fontFamily;
-            const measured = ctx.measureText(text || " ").width;
-            const target = Math.max(8, (v[2] - v[0]) * S.scale);
-            const ratio = measured > 0 ? target / measured : 1;
-            host.style.transformOrigin = "left top";
-            host.style.transform = Math.abs(ratio - 1) > 0.04 ? "scaleX(" + clamp(ratio, 0.45, 1.7).toFixed(3) + ")" : "";
-          } catch (_) {}
         }
 
         async function renderOverlay() {
@@ -477,7 +622,7 @@
             const t = document.createElement("span");
             t.className = "seg-text";
             t.style.background = edit.bg || "#ffffff";
-            paintSegText(t, edit.text, { family: edit.family, bold: edit.bold, italic: edit.italic, size: edit.size, color: edit.color }, r.v);
+            paintSegText(t, edit.text, edit, r.v);
             if (edit.angle) {
               t.style.left = px(edit.origin[0] - x0); t.style.top = px(edit.origin[1] - edit.size - y0);
               t.style.transform = "rotate(" + edit.angle + "deg) " + (t.style.transform || "");
@@ -500,10 +645,12 @@
         /* ----------------------------------------------------- INLINE EDITOR */
         function readControls() {
           const w = toolFontWeight.value || "regular";
-          return { family: toolFontFamily.value || "sans", bold: w.includes("bold"), italic: w.includes("italic"), size: Number(toolFontSize.value) || 12, color: toolColor.value || "#000000" };
+          const bold = w.includes("bold");
+          return { family: toolFontFamily.value || "sans", bold, weight: bold ? 700 : 400, italic: w.includes("italic"), size: Number(toolFontSize.value) || 12, color: toolColor.value || "#000000" };
         }
         function writeControls(st) {
-          toolFontFamily.value = st.family; toolFontWeight.value = weightName(st.bold, st.italic);
+          toolFontFamily.value = ["sans", "serif", "mono"].includes(st.family) ? st.family : "sans";
+          toolFontWeight.value = weightName((st.weight || (st.bold ? 700 : 400)) >= 600, st.italic);
           toolFontSize.value = String(Math.round(st.size * 10) / 10); toolColor.value = st.color;
         }
 
@@ -530,7 +677,7 @@
           const api = { el: ed, wrap, style: Object.assign({}, opts.style), done: false };
           const vbox = [0, opts.y, 0, opts.y + opts.h];
           function paint() {
-            const f = fontStack(api.style.family, api.style.bold, api.style.italic);
+            const f = fontStack(api.style.family, api.style.bold, api.style.italic, api.style);
             ed.style.fontFamily = f.fontFamily; ed.style.fontWeight = f.fontWeight; ed.style.fontStyle = f.fontStyle;
             ed.style.fontSize = api.style.size * S.scale + "px"; ed.style.color = api.style.color;
             ed.style.lineHeight = opts.multiline ? "1.2" : Math.max(opts.h, api.style.size * 1.15) * S.scale + "px";
@@ -587,19 +734,21 @@
           const seg = r.seg;
           const base = segBaseStyle(seg);
           const ed = S.edits[seg.id];
-          const st = ed ? { family: ed.family, bold: ed.bold, italic: ed.italic, size: ed.size, color: ed.color } : base;
+          const st = ed ? Object.assign({}, base, ed) : base;
           const [x0, y0, x1, y1] = r.v;
           const bg = ed ? ed.bg : (seg.bg || sampleBg(x0, y0, x1 - x0, y1 - y0));
           openEditor({
             x: x0, y: y0, w: x1 - x0, h: y1 - y0, text: ed ? ed.text : seg.text, style: st, bg, multiline: false,
             onCommit: (text, style) => {
-              const fontChanged = style.family !== base.family || style.bold !== base.bold || style.italic !== base.italic;
+              const fontChanged = style.family !== base.family || (style.matchKey || "") !== (base.matchKey || "") ||
+                (style.weight || 400) !== (base.weight || 400) || style.italic !== base.italic;
               const changed = text !== seg.text || fontChanged || Math.abs(style.size - base.size) > 0.01 || style.color !== base.color;
               if (!changed && !ed) { renderOverlay(); return; }
               pushUndo();
               if (!changed) delete S.edits[seg.id];
               else S.edits[seg.id] = {
-                id: seg.id, src: pg.src, mode: r.mode, text, family: style.family, bold: style.bold, italic: style.italic,
+                id: seg.id, src: pg.src, mode: r.mode, text, family: style.family, bold: (style.weight || 400) >= 600, italic: style.italic,
+                weight: style.weight || (style.bold ? 700 : 400), matchKey: style.matchKey || base.matchKey, origFont: base.origFont || seg.font || "",
                 size: style.size, color: style.color, bg, fontChanged,
                 bbox: seg.bbox, origin: seg.origin, orig_text: seg.text, font: seg.font || "",
                 dims: Object.assign({}, baseDimsOf(pg)), pageRotation: S.pageRot[pg.src] || 0, angle: seg.angle || 0, textWidth: seg.textWidth || (x1 - x0),
@@ -616,10 +765,17 @@
         // style controls act on whatever is being edited / selected
         function onStyleControl() {
           const st = readControls();
-          if (S.editor) { S.editor.setStyle(st); return; }
+          const applyTo = (cur) => {
+            const patch = { size: st.size, color: st.color, italic: st.italic };
+            const curGeneric = ["sans", "serif", "mono"].includes(cur.family) ? cur.family : "sans";
+            if (st.family !== curGeneric) { patch.family = st.family; patch.matchKey = genericMatchKey(st.family); }
+            if (st.bold !== ((cur.weight || (cur.bold ? 700 : 400)) >= 600)) { patch.bold = st.bold; patch.weight = st.weight; }
+            return patch;
+          };
+          if (S.editor) { S.editor.setStyle(applyTo(S.editor.style)); return; }
           const it = selectedItem();
           if (it && it.type === "text") {
-            pushUndo(); Object.assign(it, { family: st.family, bold: st.bold, italic: st.italic, size: st.size, color: st.color }); renderOverlay();
+            pushUndo(); Object.assign(it, applyTo(it)); renderOverlay();
           } else if (it && (it.type === "shape" || it.type === "markup")) { pushUndo(); it.color = st.color; renderOverlay(); }
         }
         [toolFontFamily, toolFontWeight, toolFontSize, toolColor].forEach((c) => { c.addEventListener("input", onStyleControl); c.addEventListener("change", onStyleControl); });
@@ -636,7 +792,7 @@
           el.style.left = px(it.x); el.style.top = px(it.y);
 
           if (it.type === "text") {
-            const f = fontStack(it.family, it.bold, it.italic);
+            const f = fontStack(it.family, it.bold, it.italic, it);
             el.style.fontFamily = f.fontFamily; el.style.fontWeight = f.fontWeight; el.style.fontStyle = f.fontStyle;
             el.style.fontSize = it.size * S.scale + "px"; el.style.color = it.color;
             el.style.lineHeight = "1.2"; el.style.whiteSpace = "pre"; el.style.cursor = "move";
@@ -876,7 +1032,7 @@
             x: p.x, y: p.y - st.size * 0.6, w: 60, h: st.size * 1.2, text: "", style: st, bg: "rgba(255,255,255,.9)", multiline: true,
             onCommit: (text, style) => {
               if (!text.trim()) { renderOverlay(); return; }
-              addItem({ id: uid("it"), type: "text", x: p.x, y: p.y - style.size * 0.6, text, family: style.family, bold: style.bold, italic: style.italic, size: style.size, color: style.color });
+              addItem({ id: uid("it"), type: "text", x: p.x, y: p.y - style.size * 0.6, text, family: style.family, bold: style.bold, weight: style.weight, matchKey: genericMatchKey(style.family), italic: style.italic, size: style.size, color: style.color });
             },
             onCancel: () => renderOverlay(),
           });
@@ -1143,7 +1299,8 @@
             if (text === seg.text) { delete S.edits[seg.id]; continue; }
             S.edits[seg.id] = prev ? Object.assign({}, prev, { text }) : {
               id: seg.id, src, mode: "browser", text,
-              family: base.family, bold: base.bold, italic: base.italic, size: base.size, color: base.color,
+              family: base.family, bold: base.bold, italic: base.italic, weight: base.weight, matchKey: base.matchKey, origFont: base.origFont,
+              size: base.size, color: base.color,
               bg: seg.bg || "#ffffff", fontChanged: false,
               bbox: seg.bbox, origin: seg.origin, orig_text: seg.text, font: seg.font || "",
               dims: Object.assign({}, S.baseDims[src]), pageRotation: S.pageRot[src] || 0, angle: seg.angle || 0, textWidth: seg.textWidth || (seg.bbox[2] - seg.bbox[0]),
@@ -1307,18 +1464,36 @@
 
             // ---- fonts (embedded lazily)
             const fontCache = {};
-            const getFont = async (family, bold, italic) => {
+            const getStandardFont = async (family, bold, italic) => {
               const idx = bold && italic ? 3 : bold ? 1 : italic ? 2 : 0;
               const name = (WORKER_BASE14[family] || WORKER_BASE14.sans)[idx];
               if (!fontCache[name]) fontCache[name] = await doc.embedFont(StandardFonts[name]);
               return fontCache[name];
+            };
+            /* Embed the same matched TTF used in preview. Falls back to
+               standard fonts if fontkit/font download fails. */
+            const getFont = async (st) => {
+              const style = typeof st === "object" && st !== null ? st : { family: st };
+              try {
+                const resolved = resolveFontFile(style);
+                const cacheKey = "ttf:" + resolved.url;
+                if (!fontCache[cacheKey]) {
+                  const fk = await loadFontkit();
+                  doc.registerFontkit(fk);
+                  const buf = await fetchFontBytes(resolved);
+                  fontCache[cacheKey] = await doc.embedFont(buf, { subset: true });
+                }
+                return fontCache[cacheKey];
+              } catch (_) {
+                return getStandardFont(style.family, (style.weight || (style.bold ? 700 : 400)) >= 600, style.italic);
+              }
             };
             const safeText = (font, str) => {
               let out = "", bad = new Set();
               for (const ch of String(str).replace(/\t/g, "    ")) {
                 try { font.encodeText(ch); out += ch; } catch (_) { out += "?"; bad.add(ch); }
               }
-              if (bad.size) warnings.push("Characters not supported by standard fonts were replaced with '?': " + [...bad].join(" ").slice(0, 30));
+              if (bad.size) warnings.push("Characters not supported by the matched font were replaced with '?': " + [...bad].join(" ").slice(0, 30));
               return out;
             };
 
@@ -1350,15 +1525,13 @@
                     page.drawRectangle({ x: bl.x, y: bl.y, width: x1 - x0 + 2, height: y1 - y0 + 2, rotate: m.rot, color: rgb(c.r, c.g, c.b), borderWidth: 0 });
                   }
                   if (e.text.trim()) {
-                    const font = await getFont(e.family, e.bold, e.italic);
+                    const font = await getFont(e);
                     const text = safeText(font, e.text);
                     const targetW = Math.max(4, e.textWidth || (x1 - x0));
-                    let size = e.size;
-                    let measured = font.widthOfTextAtSize(text, size);
-                    if (measured > 0 && (measured > targetW * 1.02 || measured < targetW * 0.82)) {
-                      size = Math.max(4, size * clamp(targetW / measured, 0.72, 1.12));
-                      measured = font.widthOfTextAtSize(text, size);
-                    }
+                    // Exact original size and thickness: no stretching,
+                    // no shrink-to-fit. Overflow is allowed.
+                    const size = e.size;
+                    const measured = font.widthOfTextAtSize(text, size);
                     let ox = e.origin[0];
                     const pageW = (e.dims && e.dims.W) || 612;
                     const leftMargin = x0, rightMargin = pageW - x1;
@@ -1388,7 +1561,7 @@
                   const c = hexToRgb01(it.color); const bl = m.pt(it.x, it.y + it.h);
                   page.drawRectangle({ x: bl.x, y: bl.y, width: it.w, height: it.h, rotate: m.rot, color: rgb(c.r, c.g, c.b), borderWidth: 0 });
                 } else if (it.type === "text") {
-                  const font = await getFont(it.family, it.bold, it.italic); const c = hexToRgb01(it.color);
+                  const font = await getFont(it); const c = hexToRgb01(it.color);
                   const lines = String(it.text).split("\n"); const off = (BASELINE[it.family] || 0.94) * it.size;
                   lines.forEach((ln, k) => {
                     if (!ln) return;
