@@ -735,37 +735,75 @@
         /* opts: {x,y,w,h,text,style,bg,multiline,onCommit(text,style),onCancel?} all positions in points */
         function openEditor(opts) {
           finishEditingSync();
+          const coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+          /* Mobile/coarse-pointer: do NOT rely on programmatic focus of a
+             tiny inline textarea inside the transformed page layer to raise
+             the keyboard (Brave/Chrome may focus+select it with no keyboard,
+             as reported). Use a fixed bottom edit bar with a large, clearly
+             tappable input: tapping it directly natively opens the keyboard
+             even if the programmatic focus below does not. The matched
+             font/colour/size preview stays on the page and updates live. */
+          const mobile = coarse || window.innerWidth <= 760;
           const wrap = document.createElement("div");
           wrap.className = "seg-editor-wrap";
           wrap.style.left = px(opts.x); wrap.style.top = px(opts.y);
-          /* A real textarea, focused synchronously inside the tap/click
-             handler: async focus (setTimeout) does not open the on-screen
-             keyboard on Android Chrome/Brave or iOS Safari. */
+
           const ed = document.createElement("textarea");
-          ed.className = "seg-editor";
           ed.rows = 1;
           ed.spellcheck = false;
           ed.setAttribute("autocapitalize", "off");
           ed.setAttribute("autocomplete", "off");
           ed.setAttribute("aria-label", "Edit text");
-          const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
-          ed.style.width = Math.max(60, opts.w * S.scale + 12) + "px";
-          ed.style.minHeight = Math.max(coarse ? 34 : 10, opts.h * S.scale) + "px";
-          ed.style.background = opts.bg || "#ffffff";
-          const bar = document.createElement("div");
-          bar.className = "seg-editor-actions";
+          ed.value = opts.text || "";
+
           const ok = document.createElement("button"); ok.type = "button"; ok.className = "ok"; ok.textContent = "✓ Done";
           const no = document.createElement("button"); no.type = "button"; no.textContent = "✕";
-          bar.append(ok, no); wrap.append(bar, ed);
-          itemsLayer.appendChild(wrap);
+          no.setAttribute("aria-label", "Cancel editing");
 
-          const api = { el: ed, wrap, style: Object.assign({}, opts.style), done: false };
-          const vbox = [0, opts.y, 0, opts.y + opts.h];
+          let preview = null, mobileBar = null, bar = null, vvCleanup = null;
+          if (mobile) {
+            preview = document.createElement("div");
+            preview.className = "seg-editor-preview";
+            preview.style.background = opts.bg || "#ffffff";
+            preview.style.width = Math.max(60, opts.w * S.scale + 12) + "px";
+            preview.style.minHeight = Math.max(34, opts.h * S.scale) + "px";
+            wrap.appendChild(preview);
+            itemsLayer.appendChild(wrap);
+
+            mobileBar = document.createElement("div");
+            mobileBar.className = "mobile-edit-bar";
+            ed.className = "mobile-edit-input";
+            ed.placeholder = "Type text here";
+            mobileBar.append(ed, ok, no);
+            document.body.appendChild(mobileBar);
+          } else {
+            ed.className = "seg-editor";
+            ed.style.width = Math.max(60, opts.w * S.scale + 12) + "px";
+            ed.style.minHeight = Math.max(10, opts.h * S.scale) + "px";
+            ed.style.background = opts.bg || "#ffffff";
+            bar = document.createElement("div");
+            bar.className = "seg-editor-actions";
+            bar.append(ok, no); wrap.append(bar, ed);
+            itemsLayer.appendChild(wrap);
+          }
+
+          const api = { el: ed, wrap, bar: mobileBar, style: Object.assign({}, opts.style), done: false };
           function paint() {
             const f = fontStack(api.style.family, api.style.bold, api.style.italic, api.style);
-            ed.style.fontFamily = f.fontFamily; ed.style.fontWeight = f.fontWeight; ed.style.fontStyle = f.fontStyle;
-            ed.style.fontSize = api.style.size * S.scale + "px"; ed.style.color = api.style.color;
-            ed.style.lineHeight = opts.multiline ? "1.2" : Math.max(opts.h, api.style.size * 1.15) * S.scale + "px";
+            if (mobile) {
+              /* On-page live preview keeps matched font/size/colour/weight. */
+              preview.style.fontFamily = f.fontFamily; preview.style.fontWeight = f.fontWeight; preview.style.fontStyle = f.fontStyle;
+              preview.style.fontSize = api.style.size * S.scale + "px"; preview.style.color = api.style.color;
+              preview.style.lineHeight = opts.multiline ? "1.2" : Math.max(opts.h, api.style.size * 1.15) * S.scale + "px";
+              preview.textContent = ed.value;
+              /* Bottom input: >=16px (no auto-zoom), always readable. */
+              ed.style.fontFamily = f.fontFamily; ed.style.fontWeight = f.fontWeight; ed.style.fontStyle = f.fontStyle;
+              ed.style.fontSize = "16px";
+            } else {
+              ed.style.fontFamily = f.fontFamily; ed.style.fontWeight = f.fontWeight; ed.style.fontStyle = f.fontStyle;
+              ed.style.fontSize = api.style.size * S.scale + "px"; ed.style.color = api.style.color;
+              ed.style.lineHeight = opts.multiline ? "1.2" : Math.max(opts.h, api.style.size * 1.15) * S.scale + "px";
+            }
           }
           api.setStyle = (patch) => { Object.assign(api.style, patch); paint(); };
           api.text = () => {
@@ -774,21 +812,37 @@
             else t = t.replace(/\n+$/g, "");
             return t;
           };
+          function cleanup() {
+            if (vvCleanup) vvCleanup();
+            wrap.remove();
+            if (mobileBar) mobileBar.remove();
+            S.editor = null;
+          }
           api.commit = () => {
             if (api.done) return; api.done = true;
-            const t = api.text(); wrap.remove(); S.editor = null;
+            const t = api.text(); cleanup();
             opts.onCommit(t, Object.assign({}, api.style));
           };
           api.cancel = () => {
             if (api.done) return; api.done = true;
-            wrap.remove(); S.editor = null;
+            cleanup();
             if (opts.onCancel) opts.onCancel();
           };
           paint();
-          ed.value = opts.text || "";
           const grow = () => {
+            if (mobile) {
+              ed.style.height = "auto";
+              ed.style.height = Math.min(96, Math.max(48, ed.scrollHeight)) + "px";
+              try {
+                const ctx = canvas.getContext("2d");
+                ctx.font = preview.style.fontWeight + " " + preview.style.fontSize + " " + preview.style.fontFamily;
+                const w = Math.max(opts.w * S.scale + 12, ctx.measureText(ed.value || " ").width + 16);
+                preview.style.width = Math.min(w, Math.max(120, window.innerWidth - 24)) + "px";
+              } catch (_) {}
+              return;
+            }
             ed.style.height = "auto";
-            ed.style.height = Math.max(coarse ? 34 : 10, ed.scrollHeight) + "px";
+            ed.style.height = Math.max(10, ed.scrollHeight) + "px";
             try {
               const ctx = canvas.getContext("2d");
               ctx.font = ed.style.fontWeight + " " + ed.style.fontSize + " " + ed.style.fontFamily;
@@ -798,7 +852,7 @@
           };
           ed.addEventListener("input", () => {
             if (!opts.multiline && /\n/.test(ed.value)) ed.value = ed.value.replace(/\n+/g, " ");
-            grow();
+            paint(); grow();
           });
           /* Commit/cancel on pointerdown so tapping Done works even if the
              tap would blur the textarea first; click is a guarded fallback. */
@@ -808,7 +862,12 @@
           no.addEventListener("click", (e) => { e.stopPropagation(); api.cancel(); });
           wrap.addEventListener("pointerdown", (e) => e.stopPropagation());
           wrap.addEventListener("click", (e) => e.stopPropagation());
-          /* textarea paste is native; single-line newlines are stripped on input */
+          if (mobileBar) {
+            /* Stop page handlers seeing bar taps, but never preventDefault:
+               a direct tap on the input must natively focus + open keyboard. */
+            mobileBar.addEventListener("pointerdown", (e) => e.stopPropagation());
+            mobileBar.addEventListener("click", (e) => e.stopPropagation());
+          }
           ed.addEventListener("keydown", (e) => {
             e.stopPropagation();
             if (e.key === "Escape") { e.preventDefault(); api.cancel(); }
@@ -816,27 +875,41 @@
           });
           S.editor = api;
           writeControls(api.style);
-          /* Keep Done/Cancel on screen: below the editor when there is no
-             room above (top of page / panned view), shifted left near the
-             right edge. Buttons are >=44px tall (CSS) for touch. */
-          try {
-            const r = wrap.getBoundingClientRect();
-            const stageR = stage.getBoundingClientRect();
-            if (r.top - stageR.top < 64 || r.top < 72) {
-              bar.style.bottom = "auto"; bar.style.top = "100%"; bar.style.marginBottom = "0"; bar.style.marginTop = "6px";
+          if (mobile) {
+            /* Keep the bar above the on-screen keyboard: anchor it to the
+               visual viewport bottom. Resize/scroll only repositions the
+               bar; it never blurs, commits, or re-renders the editor. */
+            const vv = window.visualViewport;
+            if (vv) {
+              const place = () => {
+                const offset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+                mobileBar.style.bottom = offset + "px";
+              };
+              place();
+              vv.addEventListener("resize", place);
+              vv.addEventListener("scroll", place);
+              vvCleanup = () => { vv.removeEventListener("resize", place); vv.removeEventListener("scroll", place); };
             }
-            if (r.left + 180 > window.innerWidth) bar.style.left = Math.max(-r.left + 8, window.innerWidth - 188 - r.left) + "px";
-            const vvH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-            if (coarse && (r.bottom > vvH - 8 || r.top < 0)) wrap.scrollIntoView({ block: "center", behavior: "smooth" });
-          } catch (_) {}
+          } else {
+            /* Keep Done/Cancel on screen (desktop inline editor). */
+            try {
+              const r = wrap.getBoundingClientRect();
+              const stageR = stage.getBoundingClientRect();
+              if (r.top - stageR.top < 64 || r.top < 72) {
+                bar.style.bottom = "auto"; bar.style.top = "100%"; bar.style.marginBottom = "0"; bar.style.marginTop = "6px";
+              }
+              if (r.left + 180 > window.innerWidth) bar.style.left = Math.max(-r.left + 8, window.innerWidth - 188 - r.left) + "px";
+            } catch (_) {}
+          }
           grow();
-          /* Synchronous focus inside the user-gesture handler so the
-             mobile keyboard actually opens. */
+          /* Best-effort synchronous focus inside the tap handler. On mobile
+             the visible bottom input is the robust fallback: one direct tap
+             on it natively opens the keyboard. No scrollIntoView after
+             focus (smooth scrolling can dismiss the keyboard). */
           ed.focus({ preventScroll: true });
           try { ed.select(); } catch (_) {}
           return api;
         }
-
         function finishEditingSync() { if (S.editor) S.editor.commit(); }
         async function finishEditing() { finishEditingSync(); }
 
