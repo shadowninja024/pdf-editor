@@ -1,44 +1,121 @@
 """
-Free PDF Studio backend  (FastAPI + PyMuPDF)
+Free PDF Studio backend (FastAPI + PyMuPDF).
 
-Endpoints
-  GET  /health        -> {"status": "ok"}
-  POST /inspect       -> editable text segments + embedded images for every page
-  POST /apply-edits   -> returns the edited PDF (text is REALLY replaced, not covered)
-
-Why this is different from the previous version
-  * Old text is removed with a redaction that does NOT paint a white box and does NOT
-    touch images or vector graphics, so coloured / patterned backgrounds stay intact.
-  * Text is edited per *segment* (a run of text on one line with one style) instead of
-    per tiny span, so a normal edit is one tap.
-  * New text keeps the original font when it is safely reusable, otherwise the closest
-    standard font (Helvetica / Times / Courier, with bold/italic). Characters that those
-    fonts cannot draw (Arabic is excluded, but e.g. accents, Cyrillic, symbols) fall back to
-    any Unicode font found in ./fonts or on the system.
-  * Replacement text is horizontally fitted so a substitute font does not change the layout.
-  * Pages that have a /Rotate value are handled.
-  * Everything is wrapped per edit: one failing edit never loses the others. Problems are
-    sent back to the browser in the X-Edit-Warnings response header.
+Endpoints: GET /health, POST /inspect, POST /apply-edits.
+Configuration is via environment variables; see README.md. In particular
+CORS_ORIGINS must list the deployed frontend origin(s) in production.
 """
 
 import base64
+import binascii
 import glob
 import json
+import math
 import os
 import re
+import threading
+import time
+from collections import defaultdict, deque
 
 import fitz  # PyMuPDF
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
+
+def _env_int(name, default, minimum=1):
+    try:
+        return max(minimum, int(os.environ.get(name, default)))
+    except (TypeError, ValueError):
+        return default
+
+
+MAX_UPLOAD_BYTES = _env_int("MAX_UPLOAD_BYTES", 25 * 1024 * 1024)
+MAX_PAGES = _env_int("MAX_PAGES", 200)
+MAX_TEXT_EDITS = _env_int("MAX_TEXT_EDITS", 1000)
+MAX_IMAGE_EDITS = _env_int("MAX_IMAGE_EDITS", 200)
+MAX_EDITS_JSON_BYTES = _env_int("MAX_EDITS_JSON_BYTES", 8 * 1024 * 1024)
+MAX_IMAGE_BYTES = _env_int("MAX_IMAGE_BYTES", 10 * 1024 * 1024)
+RATE_LIMIT_REQUESTS = _env_int("RATE_LIMIT_REQUESTS", 30, minimum=0)
+RATE_LIMIT_WINDOW_SECONDS = _env_int("RATE_LIMIT_WINDOW_SECONDS", 60)
+TRUST_PROXY = os.environ.get("TRUST_PROXY", "").lower() in ("1", "true", "yes")
+
+_DEFAULT_ORIGINS = [
+    "http://localhost:8000", "http://127.0.0.1:8000",
+    "http://localhost:5173", "http://127.0.0.1:5173",
+    "http://localhost:8787", "http://127.0.0.1:8787",
+]
+
+
+def _cors_origins():
+    raw = os.environ.get("CORS_ORIGINS", "").strip()
+    if not raw:
+        return list(_DEFAULT_ORIGINS)
+    # Wildcards are deliberately not honoured: list exact origins instead.
+    return [o.strip().rstrip("/") for o in raw.split(",") if o.strip() and o.strip() != "*"]
+
+
+class ApiError(Exception):
+    def __init__(self, status_code, message):
+        super().__init__(message)
+        self.status_code = status_code
+        self.message = message
+
+
 app = FastAPI(title="Free PDF Studio Backend")
+
+
+@app.exception_handler(ApiError)
+async def api_error_handler(request, exc):
+    return JSONResponse({"error": exc.message}, status_code=exc.status_code)
+
+
+_rate_lock = threading.Lock()
+_rate_hits = defaultdict(deque)
+
+
+def _client_ip(request):
+    if TRUST_PROXY:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+@app.middleware("http")
+async def security_and_rate_limit(request, call_next):
+    if RATE_LIMIT_REQUESTS and request.method == "POST" and request.url.path in ("/inspect", "/apply-edits"):
+        now = time.monotonic()
+        key = _client_ip(request)
+        with _rate_lock:
+            hits = _rate_hits[key]
+            while hits and hits[0] <= now - RATE_LIMIT_WINDOW_SECONDS:
+                hits.popleft()
+            if len(hits) >= RATE_LIMIT_REQUESTS:
+                response = JSONResponse(
+                    {"error": "Too many requests. Please wait and try again."}, status_code=429
+                )
+                response.headers["Retry-After"] = str(RATE_LIMIT_WINDOW_SECONDS)
+                return _security_headers(response)
+            hits.append(now)
+    return _security_headers(await call_next(request))
+
+
+def _security_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("Cache-Control", "no-store")
+    response.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+    return response
+
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_cors_origins(),
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
     expose_headers=["X-Edit-Warnings"],
 )
 
@@ -207,32 +284,61 @@ def build_segments(page, page_index: int):
     return segments, images
 
 
-@app.post("/inspect")
-async def inspect_pdf(file: UploadFile = File(...)):
-    pdf_bytes = await file.read()
+def _open_pdf(pdf_bytes):
+    if not pdf_bytes:
+        raise ApiError(400, "Uploaded file is empty.")
     try:
         doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-    except Exception as exc:  # corrupt / encrypted
-        return JSONResponse({"error": "Cannot open PDF: %s" % exc}, status_code=400)
+    except Exception:
+        raise ApiError(400, "Cannot open PDF. The file may be corrupt or not a PDF.")
+    if doc.needs_pass:
+        doc.close()
+        raise ApiError(400, "PDF is password protected.")
+    if len(doc) > MAX_PAGES:
+        doc.close()
+        raise ApiError(413, "PDF has too many pages (limit %d)." % MAX_PAGES)
+    if len(doc) == 0:
+        doc.close()
+        raise ApiError(400, "PDF has no pages.")
+    return doc
 
+
+def inspect_pdf_bytes(pdf_bytes):
+    doc = _open_pdf(pdf_bytes)
     pages_out = []
     try:
-        if doc.needs_pass:
-            return JSONResponse({"error": "PDF is password protected."}, status_code=400)
         for index, page in enumerate(doc):
             segments, images = build_segments(page, index)
-            pages_out.append(
-                {
-                    "page": index + 1,
-                    "width": float(page.rect.width),
-                    "height": float(page.rect.height),
-                    "segments": segments,
-                    "images": images,
-                }
-            )
+            pages_out.append({
+                "page": index + 1,
+                "width": float(page.rect.width),
+                "height": float(page.rect.height),
+                "segments": segments,
+                "images": images,
+            })
     finally:
         doc.close()
     return {"pages": pages_out}
+
+
+async def _read_upload_limited(file):
+    chunks = []
+    total = 0
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > MAX_UPLOAD_BYTES:
+            raise ApiError(413, "Uploaded file is too large (limit %d bytes)." % MAX_UPLOAD_BYTES)
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+@app.post("/inspect")
+async def inspect_pdf(file: UploadFile = File(...)):
+    pdf_bytes = await _read_upload_limited(file)
+    return await run_in_threadpool(inspect_pdf_bytes, pdf_bytes)
 
 
 # --------------------------------------------------------------------------- fonts
@@ -423,100 +529,197 @@ def apply_redactions_safely(page):
         page.apply_redactions(images=kwargs["images"])
 
 
-@app.post("/apply-edits")
-async def apply_edits(file: UploadFile = File(...), edits_json: str = Form(...)):
-    pdf_bytes = await file.read()
-    try:
-        payload = json.loads(edits_json) if edits_json else {}
-    except Exception:
-        return JSONResponse({"error": "edits_json is not valid JSON"}, status_code=400)
-    if isinstance(payload, list):  # legacy format
+def _is_number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _validate_rect(value, field, required=True):
+    if value is None and not required:
+        return None
+    if not isinstance(value, (list, tuple)) or len(value) != 4 or not all(_is_number(v) for v in value):
+        raise ApiError(400, "%s must be an array of 4 finite numbers." % field)
+    rect = [float(v) for v in value]
+    if rect[2] < rect[0] or rect[3] < rect[1]:
+        raise ApiError(400, "%s must have x1>=x0 and y1>=y0." % field)
+    return rect
+
+
+def _validate_point(value, field):
+    if not isinstance(value, (list, tuple)) or len(value) != 2 or not all(_is_number(v) for v in value):
+        raise ApiError(400, "%s must be an array of 2 finite numbers." % field)
+    return [float(value[0]), float(value[1])]
+
+
+def _validate_page(value):
+    if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+        raise ApiError(400, "Each edit page must be a positive integer.")
+    return value
+
+
+def validate_payload(payload):
+    if isinstance(payload, list):
         payload = {"text": payload, "images": []}
-    text_edits = payload.get("text", []) or []
-    image_edits = payload.get("images", []) or []
+    if not isinstance(payload, dict):
+        raise ApiError(400, "edits_json must be an object with text/images arrays.")
+    unknown = set(payload) - {"text", "images"}
+    if unknown:
+        raise ApiError(400, "edits_json has unknown fields: %s." % ", ".join(sorted(unknown)))
+    text_edits = payload.get("text", [])
+    image_edits = payload.get("images", [])
+    if not isinstance(text_edits, list) or not isinstance(image_edits, list):
+        raise ApiError(400, "text and images must be arrays.")
+    if len(text_edits) > MAX_TEXT_EDITS:
+        raise ApiError(413, "Too many text edits (limit %d)." % MAX_TEXT_EDITS)
+    if len(image_edits) > MAX_IMAGE_EDITS:
+        raise ApiError(413, "Too many image edits (limit %d)." % MAX_IMAGE_EDITS)
 
-    try:
-        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-    except Exception as exc:
-        return JSONResponse({"error": "Cannot open PDF: %s" % exc}, status_code=400)
+    clean_text = []
+    for e in text_edits:
+        if not isinstance(e, dict):
+            raise ApiError(400, "Each text edit must be an object.")
+        item = dict(e)
+        item["page"] = _validate_page(e.get("page", 1))
+        item["bbox"] = _validate_rect(e.get("bbox"), "bbox")
+        item["origin"] = _validate_point(e.get("origin"), "origin")
+        for field in ("new_text", "orig_text", "font"):
+            if field in item and item[field] is not None and not isinstance(item[field], str):
+                raise ApiError(400, "%s must be a string." % field)
+            if isinstance(item.get(field), str) and len(item[field]) > 5000:
+                raise ApiError(413, "%s is too long." % field)
+        if "size" in item and (not _is_number(item["size"]) or not (3 <= item["size"] <= 200)):
+            raise ApiError(400, "size must be a number between 3 and 200.")
+        if "color" in item and (not isinstance(item["color"], int) or isinstance(item["color"], bool)
+                                 or not (0 <= item["color"] <= 0xFFFFFF)):
+            raise ApiError(400, "color must be an integer between 0 and 16777215.")
+        if item.get("family") not in (None, "sans", "serif", "mono"):
+            raise ApiError(400, "family must be sans, serif or mono.")
+        for field in ("is_bold", "is_italic", "style_changed"):
+            if field in item and not isinstance(item[field], bool):
+                raise ApiError(400, "%s must be a boolean." % field)
+        clean_text.append(item)
 
+    clean_images = []
+    for e in image_edits:
+        if not isinstance(e, dict):
+            raise ApiError(400, "Each image edit must be an object.")
+        item = dict(e)
+        item["page"] = _validate_page(e.get("page", 1))
+        if item.get("action") not in ("move", "resize", "remove", "replace"):
+            raise ApiError(400, "Image action must be move, resize, remove or replace.")
+        xref = item.get("xref")
+        if not isinstance(xref, int) or isinstance(xref, bool) or xref <= 0:
+            raise ApiError(400, "Image xref must be a positive integer.")
+        item["bbox"] = _validate_rect(item.get("bbox"), "bbox")
+        item["new_bbox"] = _validate_rect(item.get("new_bbox"), "new_bbox", required=False)
+        if item["action"] == "replace":
+            encoded = item.get("image_b64")
+            if not isinstance(encoded, str) or not encoded:
+                raise ApiError(400, "image_b64 is required for replace.")
+            try:
+                decoded = base64.b64decode(encoded, validate=True)
+            except (binascii.Error, ValueError):
+                raise ApiError(400, "image_b64 is not valid base64.")
+            if len(decoded) > MAX_IMAGE_BYTES:
+                raise ApiError(413, "Replacement image is too large.")
+            if not (decoded.startswith(b"\x89PNG") or decoded.startswith(b"\xff\xd8")
+                    or decoded.startswith(b"GIF8") or decoded[8:12] == b"WEBP"):
+                raise ApiError(400, "Replacement image must be PNG, JPEG, GIF or WebP.")
+        clean_images.append(item)
+    return clean_text, clean_images
+
+
+def _warnings_header(warnings):
+    chosen = []
+    for warning in warnings[:20]:
+        candidate = chosen + [str(warning)[:300]]
+        if len(json.dumps(candidate)) > 3000:
+            break
+        chosen = candidate
+    if len(chosen) < min(len(warnings), 20):
+        note = "Additional warnings truncated."
+        while chosen and len(json.dumps(chosen + [note])) > 3000:
+            chosen.pop()
+        chosen.append(note)
+    return json.dumps(chosen)
+
+
+def apply_edits_bytes(pdf_bytes, text_edits, image_edits):
+    doc = _open_pdf(pdf_bytes)
     warnings = []
     font_cache = {}
-
     try:
         pages = {}
         for e in text_edits:
-            pages.setdefault(int(e.get("page", 1)), {"text": [], "images": []})["text"].append(e)
+            if e["page"] > len(doc):
+                raise ApiError(400, "Edit page %d is out of range." % e["page"])
+            pages.setdefault(e["page"], {"text": [], "images": []})["text"].append(e)
         for e in image_edits:
-            pages.setdefault(int(e.get("page", 1)), {"text": [], "images": []})["images"].append(e)
+            if e["page"] > len(doc):
+                raise ApiError(400, "Edit page %d is out of range." % e["page"])
+            pages.setdefault(e["page"], {"text": [], "images": []})["images"].append(e)
 
         for page_no, group in sorted(pages.items()):
-            if page_no < 1 or page_no > len(doc):
-                continue
             page = doc[page_no - 1]
-
             rotation = page.rotation
             if rotation:
-                derotate = page.derotation_matrix  # displayed -> unrotated
+                derotate = page.derotation_matrix
                 page.set_rotation(0)
             else:
                 derotate = fitz.Identity
-
-            # ---- 1. remove the old text
             queued = []
             for e in group["text"]:
                 try:
-                    bbox = e.get("bbox")
-                    if not bbox or len(bbox) != 4:
-                        continue
-                    rect = fitz.Rect(bbox) * derotate
+                    rect = fitz.Rect(e["bbox"]) * derotate
                     rect.normalize()
                     inset = rect.height * REDACT_INSET
                     cut = fitz.Rect(rect.x0 + 0.3, rect.y0 + inset, rect.x1 - 0.3, rect.y1 - inset)
                     if cut.is_empty or cut.width <= 0 or cut.height <= 0:
                         cut = rect
                     page.add_redact_annot(cut, fill=False, cross_out=False)
-                    origin = fitz.Point(float(e["origin"][0]), float(e["origin"][1])) * derotate
+                    origin = fitz.Point(e["origin"][0], e["origin"][1]) * derotate
                     e["origin_content"] = [origin.x, origin.y]
                     queued.append(e)
-                except Exception as exc:
-                    warnings.append("Edit on page %d skipped: %s" % (page_no, exc))
+                except Exception:
+                    warnings.append("An edit on page %d was skipped." % page_no)
             if queued:
                 try:
                     apply_redactions_safely(page)
-                except Exception as exc:
-                    warnings.append("Could not remove old text on page %d: %s" % (page_no, exc))
-
-            # ---- 2. write the new text
+                except Exception:
+                    warnings.append("Could not remove old text on page %d." % page_no)
             for e in queued:
                 try:
                     write_text_edit(doc, page, e, warnings, rotation, font_cache)
-                except Exception as exc:
-                    warnings.append("Could not write text on page %d: %s" % (page_no, exc))
-
-            # ---- 3. images
+                except Exception:
+                    warnings.append("Could not write text on page %d." % page_no)
             for e in group["images"]:
                 try:
                     apply_image_edit(doc, page, e, derotate, warnings)
-                except Exception as exc:
-                    warnings.append("Image edit on page %d failed: %s" % (page_no, exc))
-
+                except Exception:
+                    warnings.append("An image edit on page %d failed." % page_no)
             if rotation:
                 page.set_rotation(rotation)
-
-        out = doc.tobytes(garbage=3, deflate=True)
+        return doc.tobytes(garbage=3, deflate=True), warnings
     finally:
         doc.close()
 
-    header = json.dumps(warnings[:20])
-    if len(header) > 3000:
-        header = header[:3000]
+
+@app.post("/apply-edits")
+async def apply_edits(file: UploadFile = File(...), edits_json: str = Form(...)):
+    if len(edits_json.encode("utf-8")) > MAX_EDITS_JSON_BYTES:
+        raise ApiError(413, "edits_json is too large.")
+    try:
+        payload = json.loads(edits_json) if edits_json else {}
+    except Exception:
+        raise ApiError(400, "edits_json is not valid JSON.")
+    text_edits, image_edits = validate_payload(payload)
+    pdf_bytes = await _read_upload_limited(file)
+    out, warnings = await run_in_threadpool(apply_edits_bytes, pdf_bytes, text_edits, image_edits)
     return Response(
         content=out,
         media_type="application/pdf",
         headers={
             "Content-Disposition": 'attachment; filename="edited.pdf"',
-            "X-Edit-Warnings": header,
+            "X-Edit-Warnings": _warnings_header(warnings),
         },
     )
 
