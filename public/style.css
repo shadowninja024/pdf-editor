@@ -40,7 +40,7 @@ body {
   box-shadow: var(--shadow-sm);
 }
 .topbar-inner {
-  max-width: 960px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 10px 14px;
   display: flex;
@@ -70,12 +70,15 @@ body {
 .nav-menu {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  min-width: 0;
   gap: 6px;
 }
 .nav-link {
   display: inline-flex;
   align-items: center;
-  padding: 8px 15px;
+  padding: 8px 11px;
   border: 1px solid transparent;
   border-radius: 10px;
   background: transparent;
@@ -1228,7 +1231,7 @@ h1 {
   box-shadow: var(--glow);
   animation: neonPulse 3.2s ease-in-out infinite;
 }
-.nav-menu { overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+.nav-menu { max-width: 100%; }
 .nav-menu::-webkit-scrollbar { display: none; }
 .nav-link { color: var(--muted); white-space: nowrap; text-transform: uppercase; font-size: 0.78rem; letter-spacing: 0.08em; }
 .nav-link:hover { background: var(--accent-soft); color: #fff; text-shadow: 0 0 10px rgba(255, 31, 87, 0.9); }

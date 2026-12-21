@@ -94,6 +94,22 @@ def check_landing():
             errors.append(f"public/index.html: landing page must not load {lib}")
 
 
+def check_navigation(html_files):
+    expected = ["/merge.html", "/compress.html", "/organize.html",
+                "/split.html", "/stamp.html", "/convert.html", "/edit.html"]
+    brand = re.compile(r'<a href="([^"]+)" class="brand">')
+    nav = re.compile(r'<a href="([^"]+)" class="nav-link(?: active)?">')
+    for f in html_files:
+        text = f.read_text(errors="replace")
+        rel = f.relative_to(ROOT)
+        brands = brand.findall(text)
+        if brands != ["/"]:
+            errors.append(f"{rel}: brand/logo link must point to '/', got {brands!r}")
+        links = nav.findall(text)
+        if links != expected:
+            errors.append(f"{rel}: navigation links differ from the full menu: {links!r}")
+
+
 def check_sri(html_files):
     cdn = re.compile(r'<script\s+src="(https://(?:unpkg\.com|cdnjs\.cloudflare\.com)/[^"]+)"([^>]*)>')
     for f in html_files:
@@ -113,6 +129,7 @@ def main():
     check_js()
     check_backend_default()
     check_landing()
+    check_navigation(html_files)
     check_sri(html_files)
     for w in warnings:
         print(f"warning: {w}")
