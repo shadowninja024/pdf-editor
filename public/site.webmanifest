@@ -1,0 +1,28 @@
+{
+  "name": "Free PDF Studio",
+  "short_name": "PDF Studio",
+  "description": "Edit, merge, compress, split, sign, redact and convert PDFs free in your browser. No sign-up, no uploads \u2014 files stay on your phone or PC.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#12040a",
+  "theme_color": "#12040a",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "categories": [
+    "productivity",
+    "utilities"
+  ]
+}
