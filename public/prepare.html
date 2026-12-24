@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Prepare PDF to Send — Free PDF Studio</title>
+    <meta name="description" content="Flatten PDF form fields, remove links and edit or strip metadata, free in your browser. No uploads." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Free PDF Studio" />
+    <meta property="og:title" content="Prepare PDF to Send — Free PDF Studio" />
+    <meta property="og:description" content="Flatten PDF form fields, remove links and edit or strip metadata, free in your browser. No uploads." />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Prepare PDF to Send — Free PDF Studio" />
+    <meta name="twitter:description" content="Flatten PDF form fields, remove links and edit or strip metadata, free in your browser. No uploads." />
+    <meta name="theme-color" content="#12040a" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js" integrity="sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI" crossorigin="anonymous"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700&amp;family=Orbitron:wght@600;800&amp;display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/style.css" />
+    <style>
+      .hidden { display:none !important; }
+      .bar { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-top:14px; }
+      .bar input[type=text], .bar input[type=number], .bar select { padding:9px 12px; }
+      .lab { font-size:.78rem; color:var(--muted); display:flex; flex-direction:column; gap:4px; }
+      .pv { margin:16px auto 0; max-width:520px; background:#fff; border-radius:8px; box-shadow:0 0 0 1px rgba(255,31,87,.5),0 14px 40px rgba(0,0,0,.7); position:relative; }
+      .pv img { display:block; width:100%; }
+      .crop-rect { position:absolute; border:2px solid #ff1f57; box-shadow:0 0 0 9999px rgba(0,0,0,.45); pointer-events:none; }
+      .meta-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; margin-top:14px; }
+      .meta-grid input { padding:9px 12px; width:100%; }
+      .chk { display:flex; gap:8px; align-items:flex-start; margin-top:12px; font-size:.9rem; }
+      .chk input { width:20px; height:20px; flex:0 0 auto; }
+    </style>
+  </head>
+  <body>
+    <nav class="topbar" aria-label="Primary Navigation">
+      <div class="topbar-inner">
+        <a href="/" class="brand"><span class="brand-badge">PDF</span><span>Free PDF Studio</span></a>
+        <div class="nav-menu">
+          <a href="/merge.html" class="nav-link">Merge</a>
+          <a href="/compress.html" class="nav-link">Compress</a>
+          <a href="/organize.html" class="nav-link">Organize</a>
+          <a href="/split.html" class="nav-link">Split</a>
+          <a href="/stamp.html" class="nav-link">Watermark</a>
+          <a href="/convert.html" class="nav-link">Convert</a>
+          <a href="/edit.html" class="nav-link">Edit</a>
+          <a href="/tools.html" class="nav-link active">More</a>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container">
+      <div class="panel">
+        <h1>Prepare to Send</h1>
+        <p class="hint">Lock a filled form before sending it: flatten form fields so they can't be changed, remove links/annotations, and view, edit or strip the document metadata (title, author…).</p>
+
+        <input id="fileIn" class="hidden-input" type="file" accept="application/pdf" />
+        <div id="up"><div id="drop" class="drop-zone" tabindex="0" role="button"><div class="drop-zone-title">⚡ Drop your PDF here</div><div class="drop-zone-sub">or click to browse &middot; processed locally in your browser</div></div></div>
+
+        <div id="work" class="hidden">
+          <div class="meta-grid">
+            <label class="lab">Title<input id="mTitle" type="text" /></label>
+            <label class="lab">Author<input id="mAuthor" type="text" /></label>
+            <label class="lab">Subject<input id="mSubject" type="text" /></label>
+            <label class="lab">Keywords (comma separated)<input id="mKeywords" type="text" /></label>
+            <label class="lab">Creator<input id="mCreator" type="text" /></label>
+            <label class="lab">Producer<input id="mProducer" type="text" /></label>
+          </div>
+          <p id="metaInfo" class="status"></p>
+          <label class="chk"><input id="flatten" type="checkbox" checked /><span><strong>Flatten form fields</strong> — filled values become part of the page and can no longer be edited.</span></label>
+          <label class="chk"><input id="stripAnnots" type="checkbox" /><span><strong>Remove links &amp; annotations</strong> — deletes link areas, comments and markup annotations.</span></label>
+          <label class="chk"><input id="stripMeta" type="checkbox" /><span><strong>Strip all metadata</strong> — clear title/author/etc. above instead of saving them.</span></label>
+          <div class="bar">
+            <button id="chg" class="btn btn-sm" type="button">Change file</button>
+          </div>
+          <div class="toolbar" style="justify-content:center"><button id="save" class="btn btn-primary" type="button">Prepare &amp; Download</button></div>
+        </div>
+        <p id="msg" class="status"></p>
+      </div>
+    </main>
+
+    <script src="/app.js"></script>
+    <script>
+(function(){
+"use strict";
+
+const $=(id)=>document.getElementById(id);
+const {getPdfLib,downloadPdfBytes,triggerDownloadBlob}=window.PdfStudio;
+let F=null;
+const u8=(b)=>b.slice(0);
+const setMsg=(t)=>{$("msg").textContent=t;};
+async function open(file){
+  if(!file)return;
+  if(!/\.pdf$/i.test(file.name)&&!/pdf$/i.test(file.type)){alert("Please choose a PDF file.");return;}
+  try{
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    const pdfjs=await pdfjsLib.getDocument({data:u8(bytes)}).promise;
+    F={name:file.name,bytes,pages:pdfjs.numPages,pdfjs};
+    $("up").classList.add("hidden");$("work").classList.remove("hidden");
+    setMsg(file.name+" — "+F.pages+" page(s). Processed locally, never uploaded.");
+    await onLoaded();
+  }catch(e){F=null;alert("Could not read this PDF (it may be password-protected).");}
+}
+const drop=$("drop");
+drop.addEventListener("click",()=>{$("fileIn").value="";$("fileIn").click();});
+["dragenter","dragover"].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add("dragover");}));
+["dragleave","drop"].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove("dragover");}));
+drop.addEventListener("drop",e=>open(e.dataTransfer.files[0]));
+$("fileIn").addEventListener("change",e=>open(e.target.files[0]));
+function reset(){F=null;$("work").classList.add("hidden");$("up").classList.remove("hidden");setMsg("");}
+$("chg").onclick=reset;
+async function previewPage(n,imgId){
+  const p=await F.pdfjs.getPage(n);const b=p.getViewport({scale:1});
+  const v=p.getViewport({scale:700/b.width});
+  const c=document.createElement("canvas");c.width=v.width;c.height=v.height;
+  const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);
+  await p.render({canvasContext:x,viewport:v}).promise;
+  $(imgId).src=c.toDataURL("image/jpeg",.88);
+  return {w:b.width,h:b.height};
+}
+
+async function onLoaded(){
+  try{
+    const {PDFDocument}=getPdfLib();
+    const doc=await PDFDocument.load(u8(F.bytes),{ignoreEncryption:true});
+    $("mTitle").value=doc.getTitle()||"";$("mAuthor").value=doc.getAuthor()||"";
+    $("mSubject").value=doc.getSubject()||"";$("mKeywords").value=doc.getKeywords()||"";
+    $("mCreator").value=doc.getCreator()||"";$("mProducer").value=doc.getProducer()||"";
+    let fields=0;try{fields=doc.getForm().getFields().length;}catch(e){}
+    $("metaInfo").textContent=F.pages+" page(s) · "+fields+" form field(s) found.";
+  }catch(e){$("metaInfo").textContent="Could not read metadata: "+e.message;}
+}
+$("save").onclick=async()=>{
+  try{
+    const {PDFDocument,PDFName}=getPdfLib();
+    const doc=await PDFDocument.load(u8(F.bytes),{ignoreEncryption:true});
+    let notes=[];
+    if($("flatten").checked){
+      try{const form=doc.getForm();const n=form.getFields().length;
+        if(n){form.flatten();notes.push(n+" form field(s) flattened");}
+        else notes.push("no form fields to flatten");
+      }catch(e){notes.push("flatten skipped: "+e.message);}
+    }
+    if($("stripAnnots").checked){
+      let removed=0;
+      doc.getPages().forEach(pg=>{
+        const annots=pg.node.Annots&&pg.node.Annots();
+        if(annots){removed+=annots.size?annots.size():0;pg.node.delete(PDFName.of("Annots"));}
+      });
+      notes.push(removed+" annotation(s)/link(s) removed");
+    }
+    if($("stripMeta").checked){
+      doc.setTitle("");doc.setAuthor("");doc.setSubject("");doc.setKeywords([]);
+      doc.setCreator("");doc.setProducer("");
+      notes.push("metadata stripped");
+    }else{
+      doc.setTitle($("mTitle").value);doc.setAuthor($("mAuthor").value);
+      doc.setSubject($("mSubject").value);
+      doc.setKeywords($("mKeywords").value.split(",").map(s=>s.trim()).filter(Boolean));
+      doc.setCreator($("mCreator").value);doc.setProducer($("mProducer").value);
+      notes.push("metadata saved");
+    }
+    doc.setModificationDate(new Date());
+    downloadPdfBytes(await doc.save(),F.name.replace(/\.pdf$/i,"")+"-prepared.pdf");
+    setMsg("Done! "+notes.join(" · ")+". Download started.");
+  }catch(e){setMsg("Error: "+e.message);}
+};
+
+})();
+    </script>
+  </body>
+</html>

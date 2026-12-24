@@ -18,6 +18,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700&family=Orbitron:wght@600;800&display=swap" rel="stylesheet" />
+    <meta name="theme-color" content="#12040a" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
     <style>
       .hidden { display:none !important; }
@@ -53,6 +55,7 @@
           <a href="/stamp.html" class="nav-link active">Watermark</a>
           <a href="/convert.html" class="nav-link">Convert</a>
           <a href="/edit.html" class="nav-link">Edit</a>
+          <a href="/tools.html" class="nav-link">More</a>
         </div>
       </div>
     </nav>
@@ -69,6 +72,8 @@
             <label class="lab">Opacity %<input id="wop" type="number" value="18" min="3" max="100" style="width:80px" /></label>
             <label class="lab">Colour<input id="wco" type="color" value="#ff1f57" style="height:38px;width:60px" /></label>
             <label class="lab">Angle<select id="wan"><option value="45">Diagonal</option><option value="0">Straight</option></select></label>
+            <label class="lab">Image watermark (optional)<input id="wimg" type="file" accept="image/png,image/jpeg" /></label>
+            <label class="lab">Image width %<input id="wiw" type="number" value="50" min="10" max="100" style="width:80px" /></label>
           </div>
           <div class="bar">
             <label class="lab">Page numbers<select id="pn"><option value="none">None</option><option value="n">1, 2, 3…</option><option value="of">Page 1 of N</option></select></label>
@@ -89,6 +94,7 @@
 const $=(id)=>document.getElementById(id);
 const {getPdfLib,downloadPdfBytes,triggerDownloadBlob}=window.PdfStudio;
 let F=null; // {name,bytes,pages,pdfjs}
+let WM_IMG=null; // {bytes,mime}
 const u8=(b)=>b.slice(0);
 const setMsg=(t)=>{$("msg").textContent=t;};
 async function thumb(n,w){const p=await F.pdfjs.getPage(n);const b=p.getViewport({scale:1});const v=p.getViewport({scale:(w||160)/b.width});const c=document.createElement("canvas");c.width=Math.round(v.width);c.height=Math.round(v.height);const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);await p.render({canvasContext:x,viewport:v}).promise;const u=c.toDataURL("image/jpeg",.8);c.width=c.height=0;return u;}
@@ -115,22 +121,53 @@ function hex(h){return [1,3,5].map(i=>parseInt(h.substr(i,2),16)/255);}
 async function build(){
   const {PDFDocument,StandardFonts,rgb,degrees}=getPdfLib();
   const doc=await PDFDocument.load(u8(F.bytes));const font=await doc.embedFont(StandardFonts.HelveticaBold);const f2=await doc.embedFont(StandardFonts.Helvetica);
+  let wmImage=null;
+  if(WM_IMG){try{wmImage=WM_IMG.mime==="image/png"?await doc.embedPng(u8(WM_IMG.bytes)):await doc.embedJpg(u8(WM_IMG.bytes));}catch(e){throw new Error("Could not read the watermark image (use PNG or JPG).");}}
   const txt=$("wm").value.replace(/[^\x20-\x7E]/g," ").trim(),size=+$("wsz").value||64,op=(+$("wop").value||18)/100,ang=+$("wan").value,[r,g,b]=hex($("wco").value);
   const pm=$("pn").value,pos=$("pp").value,start=+$("ps").value||0,pages=doc.getPages(),N=pages.length;
-  pages.forEach((pg,i)=>{const {width:W,height:H}=pg.getSize();
-    if(txt){const tw=font.widthOfTextAtSize(txt,size),th=font.heightAtSize(size),rad=ang*Math.PI/180;
-      const x=W/2-(tw/2)*Math.cos(rad)+(th/3)*Math.sin(rad),y=H/2-(tw/2)*Math.sin(rad)-(th/3)*Math.cos(rad);
-      pg.drawText(txt,{x,y,size,font,color:rgb(r,g,b),opacity:op,rotate:degrees(ang)});}
+  pages.forEach((pg,i)=>{
+    /* Work in DISPLAY space (what the reader sees) then map to the
+       page's unrotated coordinate space, so watermark + page number
+       land centred / bottom-right even on /Rotate pages. CropBox
+       origin is honoured too. */
+    const rot=((pg.getRotation().angle%360)+360)%360;
+    const cb=pg.getCropBox();const ox=cb.x,oy=cb.y;
+    const W=(rot===90||rot===270)?cb.height:cb.width, H=(rot===90||rot===270)?cb.width:cb.height;
+    const toPage=(dx,dy)=>{ // display pt (origin bottom-left) -> page pt
+      if(rot===90)return[ox+cb.width-dy,oy+dx];
+      if(rot===180)return[ox+cb.width-dx,oy+cb.height-dy];
+      if(rot===270)return[ox+dy,oy+cb.height-dx];
+      return[ox+dx,oy+dy];};
+    if(txt){
+      /* Auto-shrink so the whole watermark fits inside the page
+         (default CONFIDENTIAL at 64pt ran off smaller pages). */
+      let s=size;const rad=ang*Math.PI/180;
+      const fits=(ss)=>{const tw=font.widthOfTextAtSize(txt,ss),th=font.heightAtSize(ss);
+        return tw*Math.abs(Math.cos(rad))+th*Math.abs(Math.sin(rad))<=W*0.92 &&
+               tw*Math.abs(Math.sin(rad))+th*Math.abs(Math.cos(rad))<=H*0.92;};
+      while(s>8&&!fits(s))s-=2;
+      const tw=font.widthOfTextAtSize(txt,s),th=font.heightAtSize(s);
+      const dx=W/2-(tw/2)*Math.cos(rad)+(th/3)*Math.sin(rad),dy=H/2-(tw/2)*Math.sin(rad)-(th/3)*Math.cos(rad);
+      const [x,y]=toPage(dx,dy);
+      pg.drawText(txt,{x,y,size:s,font,color:rgb(r,g,b),opacity:op,rotate:degrees(ang+rot)});}
+    if(wmImage){
+      const iw=W*Math.min(100,Math.max(10,+$("wiw").value||50))/100;
+      const ih=iw*wmImage.height/wmImage.width;
+      const [x,y]=toPage((W-iw)/2,(H-ih)/2);
+      pg.drawImage(wmImage,{x,y,width:iw,height:ih,opacity:op,rotate:degrees(rot)});}
     if(pm!=="none"){const label=pm==="n"?String(i+start):"Page "+(i+start)+" of "+(N+start-1);const fs=10,tw=f2.widthOfTextAtSize(label,fs);
-      const px=pos.endsWith("c")?(W-tw)/2:pos.endsWith("r")?W-tw-36:36,py=pos.startsWith("b")?24:H-34;
-      pg.drawText(label,{x:px,y:py,size:fs,font:f2,color:rgb(.2,.2,.2)});}
+      const dx=pos.endsWith("c")?(W-tw)/2:pos.endsWith("r")?W-tw-36:36,dy=pos.startsWith("b")?24:H-34;
+      const [px,py]=toPage(dx,dy);
+      pg.drawText(label,{x:px,y:py,size:fs,font:f2,color:rgb(.2,.2,.2),rotate:degrees(rot)});}
   });
   return await doc.save();
 }
 let tm=null,tok=0;
 async function preview(){const t=++tok;try{const bytes=await build();const d=await pdfjsLib.getDocument({data:u8(bytes)}).promise;const p=await d.getPage(1);const b=p.getViewport({scale:1});const v=p.getViewport({scale:700/b.width});const c=document.createElement("canvas");c.width=v.width;c.height=v.height;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);await p.render({canvasContext:x,viewport:v}).promise;if(t===tok)$("pvImg").src=c.toDataURL("image/jpeg",.9);d.destroy();}catch(e){setMsg("Preview error: "+e.message);}}
 const sched=()=>{clearTimeout(tm);tm=setTimeout(preview,250);};
-["wm","wsz","wop","wco","wan","pn","pp","ps"].forEach(id=>{$(id).addEventListener("input",sched);$(id).addEventListener("change",sched);});
+["wm","wsz","wop","wco","wan","pn","pp","ps","wiw"].forEach(id=>{$(id).addEventListener("input",sched);$(id).addEventListener("change",sched);});
+$("wimg").addEventListener("change",async e=>{const f=e.target.files[0];if(!f){WM_IMG=null;sched();return;}
+  WM_IMG={bytes:new Uint8Array(await f.arrayBuffer()),mime:f.type};setMsg("Image watermark: "+f.name+" (clear the text box for image-only)");sched();});
 async function onLoaded(){preview();}
 $("chg").onclick=reset;
 $("save").onclick=async()=>{try{setMsg("Applying…");downloadPdfBytes(await build(),F.name.replace(/\.pdf$/i,"")+"-stamped.pdf");setMsg("Done! Download started.");}catch(e){setMsg("Error: "+e.message);}};
