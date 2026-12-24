@@ -14,6 +14,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700&family=Orbitron:wght@600;800&display=swap" rel="stylesheet" />
+    <meta name="theme-color" content="#12040a" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
     <style>
       .hidden { display: none !important; }
@@ -83,6 +85,7 @@
           <a href="/stamp.html" class="nav-link">Watermark</a>
           <a href="/convert.html" class="nav-link">Convert</a>
           <a href="/edit.html" class="nav-link">Edit</a>
+          <a href="/tools.html" class="nav-link">More</a>
         </div>
       </div>
     </nav>
@@ -90,7 +93,7 @@
     <main class="container">
       <div class="panel">
         <h1>Compress PDF</h1>
-        <p class="hint">Upload a PDF, pick a compression level, see the estimated size and a before / after preview, then download. Everything runs in your browser — your file is never uploaded.</p>
+        <p class="hint">Choose a PDF, pick a compression level, see the estimated size and a before / after preview, then download. Everything runs in your browser — your file is never uploaded.</p>
 
         <input id="czInput" class="hidden-input" type="file" accept="application/pdf" />
 
@@ -98,7 +101,7 @@
         <div id="czUpload">
           <div id="czDrop" class="drop-zone" tabindex="0" role="button" aria-label="Choose a PDF to compress">
             <div class="drop-zone-title">⚡ Drop your PDF here</div>
-            <div class="drop-zone-sub">or click to browse &middot; works offline in your browser</div>
+            <div class="drop-zone-sub">or click to browse &middot; processed locally in your browser</div>
           </div>
         </div>
 

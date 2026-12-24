@@ -17,6 +17,8 @@
         <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700&family=Orbitron:wght@600;800&display=swap" rel="stylesheet" />
+    <meta name="theme-color" content="#12040a" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
     <style>
       /* ---------- page + layers ---------- */
@@ -53,10 +55,10 @@
 
       .editor-hint { font-size:.78rem; color:var(--muted); padding:6px 12px; background:#fffbeb; border-bottom:1px solid var(--border); }
       .editor-hint:empty { display:none; }
-      .drop-empty { margin:14px; padding:42px 18px; border:2px dashed #94a3b8; border-radius:14px; text-align:center; cursor:pointer; background:rgba(255,255,255,.55); }
-      .drop-empty:hover, .drop-empty.drag-over, .editor-shell.drag-over { border-color:#2563eb; background:rgba(59,130,246,.10); }
-      .drop-empty h2 { margin:0 0 8px; font-size:1.25rem; }
-      .drop-empty p { margin:4px 0; color:var(--muted); }
+      .drop-empty { margin:14px; padding:42px 18px; border:2px dashed rgba(255,90,130,.65); border-radius:14px; text-align:center; cursor:pointer; color:#ffffff; background:radial-gradient(circle at 50% 0%, rgba(255,31,87,.16), rgba(12,3,8,.72) 72%); }
+      .drop-empty:hover, .drop-empty.drag-over, .editor-shell.drag-over { border-color:#ff5b83; background:radial-gradient(circle at 50% 0%, rgba(255,31,87,.32), rgba(12,3,8,.72) 72%); }
+      .drop-empty h2 { margin:0 0 8px; font-size:1.25rem; color:#ffffff; }
+      .drop-empty p { margin:4px 0; color:#f3c2d0; }
       .thumb-strip { display:none; gap:8px; overflow-x:auto; padding:8px 12px; border-bottom:1px solid var(--border); background:rgba(255,255,255,.5); }
       .thumb-strip.has-pages { display:flex; }
       .thumb-btn { flex:0 0 auto; border:2px solid transparent; border-radius:8px; background:#fff; padding:3px; cursor:pointer; color:#334155; font-size:11px; }
@@ -91,6 +93,7 @@
           <a href="/stamp.html" class="nav-link">Watermark</a>
           <a href="/convert.html" class="nav-link">Convert</a>
           <a href="/edit.html" class="nav-link active">Edit</a>
+          <a href="/tools.html" class="nav-link">More</a>
         </div>
       </div>
     </nav>
@@ -284,9 +287,18 @@
 
     <div id="sigModal" class="sig-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sigModalTitle">
       <div class="sig-modal-card">
-        <h3 id="sigModalTitle" style="margin:0 0 4px;">Draw Your Signature</h3>
-        <p class="hint" style="margin:0;">Sign inside the box below, then tap Use Signature.</p>
+        <h3 id="sigModalTitle" style="margin:0 0 4px;">Draw or Type Your Signature</h3>
+        <p class="hint" style="margin:0;">Sign inside the box below, or type your name and tap Use Typed Signature.</p>
         <canvas id="sigPadCanvas" class="sig-pad-canvas" width="400" height="150"></canvas>
+        <div class="toolbar" style="align-items:center;">
+          <input id="sigTypeInput" type="text" placeholder="Type your name" aria-label="Type your signature" style="flex:1;min-width:160px;padding:10px 12px;" />
+          <select id="sigTypeStyle" aria-label="Signature style" style="padding:10px;">
+            <option value="cursive">Cursive</option>
+            <option value="'Segoe Script','Brush Script MT',cursive">Script</option>
+            <option value="Georgia,serif">Serif italic</option>
+          </select>
+          <button id="sigTypeUseBtn" type="button" class="btn btn-sm">Use Typed Signature</button>
+        </div>
         <div class="toolbar">
           <button id="sigUseBtn" type="button" class="btn btn-primary btn-sm">Use Signature</button>
           <button id="sigClearBtn" type="button" class="btn btn-sm">Clear</button>

@@ -1397,3 +1397,18 @@ input[type="checkbox"], input[type="radio"] { accent-color: #ff1f57; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ===== all-tools audit fixes (2026-12-24) ===== */
+.sejda-toolbar { flex-wrap: wrap; overflow-x: visible; }
+.sejda-tool-btn { min-height: 40px; }
+.nav-link { min-height: 40px; }
+.btn { min-height: 40px; }
+.btn-sm { min-height: 36px; }
+.pdf-card-invalid { border-color: #f59e0b !important; }
+.pdf-invalid-note { color: #fbbf24; font-size: .8rem; font-weight: 700; margin: 6px 0; }
+@media (max-width: 760px) {
+  .editor-stage { padding: 12px 6px 24px; }
+  .right-side-rail { right: 4px; padding: 4px; }
+  .rail-btn { width: 32px; height: 32px; }
+  .panel { padding: 14px 12px; }
+}

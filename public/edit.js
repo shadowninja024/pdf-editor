@@ -473,7 +473,7 @@
           if (seq !== S.renderSeq) return;
 
           const swap = pg.rot === 90 || pg.rot === 270;
-          const availW = Math.max(240, stage.clientWidth - 76);
+          const availW = Math.max(240, stage.clientWidth - (stage.clientWidth < 760 ? 18 : 76));
           const fit = clamp(availW / (swap ? H : W), 0.35, 2.2);
           S.scale = fit * S.zoom;
           S.dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -583,7 +583,9 @@
               if (runs.length >= 8) {
                 const meanRun = runs.reduce((a, b) => a + b, 0) / runs.length;
                 seg.strokeRatio = Math.round((meanRun / emPx) * 1000) / 1000;
-                const adj = seg.family === "serif" ? -0.008 : seg.family === "condensed" ? -0.004 : 0;
+                /* Italic slant lengthens horizontal ink runs, which
+                   pushed regular italic over the 500 boundary. */
+                const adj = (seg.family === "serif" ? -0.008 : seg.family === "condensed" ? -0.004 : 0) + (seg.is_italic ? -0.012 : 0);
                 const t = [0.092, 0.120, 0.136, 0.152, 0.178].map((v) => v + adj);
                 const strokeWeight = seg.strokeRatio < t[0] ? 300
                   : seg.strokeRatio < t[1] ? 400
@@ -1169,7 +1171,7 @@
             };
             const up = () => {
               el.removeEventListener("pointermove", mv); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
-              if (!moved && wasSelected && it.type === "text") editTextItem(it);
+              if (!moved && wasSelected && it.type === "text" && e.pointerType !== "mouse") editTextItem(it);
             };
             el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
           });
@@ -1427,6 +1429,7 @@
             e.preventDefault(); // zoom the PDF, never the whole browser
             applyZoom(e.key === "0" ? 1 : S.zoom + (e.key === "-" ? -0.2 : 0.2)); return;
           }
+          if (e.key === "Escape" && S.editor) { e.preventDefault(); S.editor.cancel(); return; }
           if (S.poly && e.key === "Enter") { e.preventDefault(); finishPolygon(); return; }
           if (S.poly && e.key === "Escape") { e.preventDefault(); cancelPolygon(); say("Polygon cancelled."); return; }
           if (S.editor || /INPUT|SELECT|TEXTAREA/.test((e.target && e.target.tagName) || "")) return;
@@ -1497,6 +1500,20 @@
         window.addEventListener("pointerup", () => { signing = false; });
         $("openSignPadBtn").addEventListener("click", () => sigModal.classList.add("open"));
         $("sigClearBtn").addEventListener("click", () => sigCtx.clearRect(0, 0, sigPad.width, sigPad.height));
+        $("sigTypeUseBtn").addEventListener("click", () => {
+          const name = $("sigTypeInput").value.trim();
+          if (!name) { say("Type your name first, or draw your signature."); return; }
+          const c = document.createElement("canvas"); c.width = 600; c.height = 180;
+          const x = c.getContext("2d");
+          const style = $("sigTypeStyle").value;
+          let fs = 84;
+          x.font = "italic 600 " + fs + "px " + style;
+          while (fs > 24 && x.measureText(name).width > 560) { fs -= 4; x.font = "italic 600 " + fs + "px " + style; }
+          x.fillStyle = "#111827"; x.textAlign = "center"; x.textBaseline = "middle";
+          x.fillText(name, 300, 92);
+          const id = uid("a"); S.assets[id] = { src: c.toDataURL("image/png"), mime: "image/png", w: c.width, h: c.height };
+          S.signature = id; sigModal.classList.remove("open"); setTool("sign"); say("Typed signature saved. Tap the page where you want to sign.");
+        });
         $("sigCloseBtn").addEventListener("click", () => sigModal.classList.remove("open"));
         $("sigUseBtn").addEventListener("click", () => {
           const id = uid("a"); S.assets[id] = { src: sigPad.toDataURL("image/png"), mime: "image/png", w: sigPad.width, h: sigPad.height };
@@ -1575,7 +1592,8 @@
           if (!(e.ctrlKey || e.metaKey) || !S.pages.length) return;
           e.preventDefault();
           const base = wheelZoom != null ? wheelZoom : S.zoom;
-          wheelZoom = clamp(base * Math.exp(-e.deltaY * 0.0015), 0.5, 3);
+          const dy = clamp(e.deltaY * (e.deltaMode === 1 ? 33 : 1), -120, 120);
+          wheelZoom = clamp(base * Math.exp(-dy * 0.0012), 0.5, 3);
           const anchor = { x: e.clientX, y: e.clientY };
           clearTimeout(wheelTimer);
           wheelTimer = setTimeout(() => { const z = wheelZoom; wheelZoom = null; applyZoom(z, anchor); }, 60);

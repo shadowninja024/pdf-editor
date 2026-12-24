@@ -20,7 +20,8 @@ PUBLIC = ROOT / "public"
 # Pages that must carry a meta description. compress.html / convert.html and
 # convert/* are not in this list yet (owned elsewhere); they only warn.
 MAIN_PAGES = ["index.html", "merge.html", "organize.html", "split.html",
-              "stamp.html", "edit.html"]
+              "stamp.html", "edit.html", "tools.html", "crop.html",
+              "prepare.html", "extract.html"]
 
 errors, warnings = [], []
 
@@ -96,7 +97,7 @@ def check_landing():
 
 def check_navigation(html_files):
     expected = ["/merge.html", "/compress.html", "/organize.html",
-                "/split.html", "/stamp.html", "/convert.html", "/edit.html"]
+                "/split.html", "/stamp.html", "/convert.html", "/edit.html", "/tools.html"]
     brand = re.compile(r'<a href="([^"]+)" class="brand">')
     nav = re.compile(r'<a href="([^"]+)" class="nav-link(?: active)?">')
     for f in html_files:

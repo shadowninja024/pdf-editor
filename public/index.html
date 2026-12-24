@@ -15,6 +15,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700&amp;family=Orbitron:wght@600;800&amp;display=swap" rel="stylesheet" />
+    <meta name="theme-color" content="#12040a" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
@@ -32,6 +34,7 @@
           <a href="/stamp.html" class="nav-link">Watermark</a>
           <a href="/convert.html" class="nav-link">Convert</a>
           <a href="/edit.html" class="nav-link">Edit</a>
+          <a href="/tools.html" class="nav-link">More</a>
         </div>
       </div>
     </nav>
@@ -67,7 +70,7 @@
             <span class="fmt-icon ic-html">ORG</span>
             <div class="tool-info">
               <div class="tool-title-row"><h3>Organize Pages</h3><span class="tool-pill">Local</span></div>
-              <p>Reorder, rotate or delete pages, then save a new PDF.</p>
+              <p>Reorder, rotate, duplicate, delete or add blank pages.</p>
             </div>
           </a>
           <a href="/split.html" class="tool-link-card">
@@ -81,7 +84,7 @@
             <span class="fmt-icon ic-word">WM</span>
             <div class="tool-info">
               <div class="tool-title-row"><h3>Watermark</h3><span class="tool-pill">Local</span></div>
-              <p>Add a text watermark and/or page numbers with live preview.</p>
+              <p>Add a text or image watermark and/or page numbers with live preview.</p>
             </div>
           </a>
           <a href="/convert.html" class="tool-link-card">
@@ -98,6 +101,27 @@
               <p>Edit existing text and add text, images, shapes and signatures.</p>
             </div>
           </a>
+          <a href="/crop.html" class="tool-link-card">
+            <span class="fmt-icon ic-html">CRP</span>
+            <div class="tool-info">
+              <div class="tool-title-row"><h3>Crop PDF Pages</h3><span class="tool-pill">Local</span></div>
+              <p>Trim page margins with live preview.</p>
+            </div>
+          </a>
+          <a href="/prepare.html" class="tool-link-card">
+            <span class="fmt-icon ic-word">SND</span>
+            <div class="tool-info">
+              <div class="tool-title-row"><h3>Prepare to Send</h3><span class="tool-pill">Local</span></div>
+              <p>Flatten form fields, remove links, edit or strip metadata.</p>
+            </div>
+          </a>
+          <a href="/extract.html" class="tool-link-card">
+            <span class="fmt-icon ic-jpg">EXT</span>
+            <div class="tool-info">
+              <div class="tool-title-row"><h3>Extract Text &amp; Images</h3><span class="tool-pill">Local</span></div>
+              <p>Download text as .txt or embedded images as a PNG ZIP.</p>
+            </div>
+          </a>
         </div>
 
         <div class="group-heading">Converters</div>
@@ -112,50 +136,50 @@
           <a href="/convert/word-to-pdf.html" class="tool-link-card">
             <span class="fmt-icon ic-word">W</span>
             <div class="tool-info">
-              <div class="tool-title-row"><h3>Word to PDF</h3><span class="tool-pill">Local</span></div>
-              <p>Convert a document into a PDF.</p>
+              <div class="tool-title-row"><h3>Word (.docx) Text to PDF</h3><span class="tool-pill">Local</span></div>
+              <p>Extract .docx text into a PDF. Formatting and images are not preserved.</p>
             </div>
           </a>
           <a href="/convert/ppt-to-pdf.html" class="tool-link-card">
             <span class="fmt-icon ic-ppt">P</span>
             <div class="tool-info">
-              <div class="tool-title-row"><h3>PowerPoint to PDF</h3><span class="tool-pill">Local</span></div>
-              <p>Turn slides into a PDF.</p>
+              <div class="tool-title-row"><h3>PowerPoint (.pptx) Text to PDF</h3><span class="tool-pill">Local</span></div>
+              <p>Extract slide text into a PDF. Design and images are not preserved.</p>
             </div>
           </a>
           <a href="/convert/excel-to-pdf.html" class="tool-link-card">
             <span class="fmt-icon ic-xls">X</span>
             <div class="tool-info">
-              <div class="tool-title-row"><h3>Excel to PDF</h3><span class="tool-pill">Local</span></div>
-              <p>Convert spreadsheet rows into a formatted PDF.</p>
+              <div class="tool-title-row"><h3>CSV to PDF</h3><span class="tool-pill">Local</span></div>
+              <p>Convert CSV/TSV rows into a PDF. Export .xlsx as CSV first.</p>
             </div>
           </a>
           <a href="/convert/html-to-pdf.html" class="tool-link-card">
             <span class="fmt-icon ic-html">HTML</span>
             <div class="tool-info">
-              <div class="tool-title-row"><h3>HTML to PDF</h3><span class="tool-pill">Local</span></div>
-              <p>Export HTML as a PDF.</p>
+              <div class="tool-title-row"><h3>HTML Text to PDF</h3><span class="tool-pill">Local</span></div>
+              <p>Preview HTML, export its text as a PDF (styling not kept).</p>
             </div>
           </a>
           <a href="/convert/pdf-to-word.html" class="tool-link-card">
             <span class="fmt-icon ic-word from-pdf">W</span>
             <div class="tool-info">
-              <div class="tool-title-row"><h3>PDF to Word</h3><span class="tool-pill">Local</span></div>
-              <p>Extract a PDF into an editable document.</p>
+              <div class="tool-title-row"><h3>PDF Text to RTF</h3><span class="tool-pill">Local</span></div>
+              <p>Extract text into an .rtf that opens in Word. Not a .docx.</p>
             </div>
           </a>
           <a href="/convert/pdf-to-excel.html" class="tool-link-card">
             <span class="fmt-icon ic-xls from-pdf">X</span>
             <div class="tool-info">
-              <div class="tool-title-row"><h3>PDF to Excel</h3><span class="tool-pill">Local</span></div>
-              <p>Pull PDF content into a spreadsheet.</p>
+              <div class="tool-title-row"><h3>PDF Text to CSV</h3><span class="tool-pill">Local</span></div>
+              <p>Extract text into a .csv for Excel/Sheets. Not an .xlsx.</p>
             </div>
           </a>
           <a href="/convert/pdf-to-ppt.html" class="tool-link-card">
             <span class="fmt-icon ic-ppt from-pdf">P</span>
             <div class="tool-info">
-              <div class="tool-title-row"><h3>PDF to PowerPoint</h3><span class="tool-pill">Local</span></div>
-              <p>Turn PDF pages into slides.</p>
+              <div class="tool-title-row"><h3>PDF Slides ZIP</h3><span class="tool-pill">Local</span></div>
+              <p>Pages as slide JPGs plus notes in a ZIP. Not a .pptx.</p>
             </div>
           </a>
           <a href="/convert/pdf-to-jpg.html" class="tool-link-card">
@@ -168,8 +192,8 @@
           <a href="/convert/pdf-to-pdfa.html" class="tool-link-card">
             <span class="fmt-icon ic-pdfa from-pdf">A</span>
             <div class="tool-info">
-              <div class="tool-title-row"><h3>PDF to PDF/A</h3><span class="tool-pill">Local</span></div>
-              <p>Convert a PDF for long-term archiving.</p>
+              <div class="tool-title-row"><h3>PDF Archival Preparation</h3><span class="tool-pill">Local</span></div>
+              <p>Normalise archival metadata only. Not validated PDF/A.</p>
             </div>
           </a>
         </div>

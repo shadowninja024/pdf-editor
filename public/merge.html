@@ -18,6 +18,8 @@
         <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700&family=Orbitron:wght@600;800&display=swap" rel="stylesheet" />
+    <meta name="theme-color" content="#12040a" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
@@ -35,6 +37,7 @@
           <a href="/stamp.html" class="nav-link">Watermark</a>
           <a href="/convert.html" class="nav-link">Convert</a>
           <a href="/edit.html" class="nav-link">Edit</a>
+          <a href="/tools.html" class="nav-link">More</a>
         </div>
       </div>
     </nav>
@@ -203,14 +206,15 @@
             } catch (_) {}
           }
 
-          return { id: mergeIdCounter++, file, bytes, pageCount, thumbUrl };
+          const valid = typeof pageCount === "number";
+          return { id: mergeIdCounter++, file, bytes, pageCount, thumbUrl, valid };
         }
 
         function renderMergeCards() {
           mergeCards.innerHTML = "";
           mergeItems.forEach((item, index) => {
             const card = document.createElement("div");
-            card.className = "pdf-card";
+            card.className = "pdf-card" + (item.valid ? "" : " pdf-card-invalid");
 
             const top = document.createElement("div");
             top.className = "pdf-card-top";
@@ -243,6 +247,12 @@
             const nameEl = document.createElement("div");
             nameEl.className = "pdf-name";
             nameEl.textContent = item.file.name;
+            if (!item.valid) {
+              const warn = document.createElement("div");
+              warn.className = "pdf-invalid-note";
+              warn.textContent = "⚠ Could not read this PDF (corrupt or password-protected). Remove it to merge.";
+              card.appendChild(warn);
+            }
 
             const actions = document.createElement("div");
             actions.className = "card-actions";
@@ -267,12 +277,16 @@
           sortAscBtn.disabled = mergeItems.length < 2;
           sortDescBtn.disabled = mergeItems.length < 2;
           clearAllBtn.disabled = !has;
-          mergeBtn.disabled = mergeItems.length < 2;
+          const invalid = mergeItems.filter((x) => !x.valid);
+          mergeBtn.disabled = mergeItems.length < 2 || invalid.length > 0;
 
           if (!has) {
             mergeStatus.textContent = "Select at least 2 PDF files to merge.";
           } else if (mergeItems.length === 1) {
             mergeStatus.textContent = "1 PDF added. Add at least 1 more PDF to merge.";
+          } else if (invalid.length) {
+            mergeStatus.textContent = "⚠ Cannot merge: " + invalid.map((x) => x.file.name).join(", ") +
+              " could not be read (corrupt or password-protected). Remove it and try again.";
           } else {
             mergeStatus.textContent =
               mergeItems.length +
@@ -327,9 +341,9 @@
             downloadPdfBytes(out, "merged.pdf");
             mergeStatus.textContent = "Done! merged.pdf download started.";
           } catch (err) {
-            mergeStatus.textContent = "Error: " + (err.message || err);
-          } finally {
-            updateMergeControls();
+            mergeStatus.textContent = "Error: could not merge — " + (err.message || err) +
+              ". One of the files may be corrupt or password-protected.";
+            mergeBtn.disabled = mergeItems.length < 2 || mergeItems.some((x) => !x.valid);
           }
         });
 

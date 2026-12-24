@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://pdf-editor.shadowninja.workers.dev/sitemap.xml

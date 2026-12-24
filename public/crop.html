@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Crop PDF Pages — Free PDF Studio</title>
+    <meta name="description" content="Crop PDF page margins for free in your browser with live preview. No uploads." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Free PDF Studio" />
+    <meta property="og:title" content="Crop PDF Pages — Free PDF Studio" />
+    <meta property="og:description" content="Crop PDF page margins for free in your browser with live preview. No uploads." />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Crop PDF Pages — Free PDF Studio" />
+    <meta name="twitter:description" content="Crop PDF page margins for free in your browser with live preview. No uploads." />
+    <meta name="theme-color" content="#12040a" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js" integrity="sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI" crossorigin="anonymous"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700&amp;family=Orbitron:wght@600;800&amp;display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/style.css" />
+    <style>
+      .hidden { display:none !important; }
+      .bar { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-top:14px; }
+      .bar input[type=text], .bar input[type=number], .bar select { padding:9px 12px; }
+      .lab { font-size:.78rem; color:var(--muted); display:flex; flex-direction:column; gap:4px; }
+      .pv { margin:16px auto 0; max-width:520px; background:#fff; border-radius:8px; box-shadow:0 0 0 1px rgba(255,31,87,.5),0 14px 40px rgba(0,0,0,.7); position:relative; }
+      .pv img { display:block; width:100%; }
+      .crop-rect { position:absolute; border:2px solid #ff1f57; box-shadow:0 0 0 9999px rgba(0,0,0,.45); pointer-events:none; }
+      .meta-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; margin-top:14px; }
+      .meta-grid input { padding:9px 12px; width:100%; }
+      .chk { display:flex; gap:8px; align-items:flex-start; margin-top:12px; font-size:.9rem; }
+      .chk input { width:20px; height:20px; flex:0 0 auto; }
+    </style>
+  </head>
+  <body>
+    <nav class="topbar" aria-label="Primary Navigation">
+      <div class="topbar-inner">
+        <a href="/" class="brand"><span class="brand-badge">PDF</span><span>Free PDF Studio</span></a>
+        <div class="nav-menu">
+          <a href="/merge.html" class="nav-link">Merge</a>
+          <a href="/compress.html" class="nav-link">Compress</a>
+          <a href="/organize.html" class="nav-link">Organize</a>
+          <a href="/split.html" class="nav-link">Split</a>
+          <a href="/stamp.html" class="nav-link">Watermark</a>
+          <a href="/convert.html" class="nav-link">Convert</a>
+          <a href="/edit.html" class="nav-link">Edit</a>
+          <a href="/tools.html" class="nav-link active">More</a>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container">
+      <div class="panel">
+        <h1>Crop PDF Pages</h1>
+        <p class="hint">Trim margins (for example scanned borders) from all pages or a single page. Note: cropping hides the trimmed area — it does not delete it. To permanently remove content, use Redact in the Edit tool.</p>
+
+        <input id="fileIn" class="hidden-input" type="file" accept="application/pdf" />
+        <div id="up"><div id="drop" class="drop-zone" tabindex="0" role="button"><div class="drop-zone-title">⚡ Drop your PDF here</div><div class="drop-zone-sub">or click to browse &middot; processed locally in your browser</div></div></div>
+
+        <div id="work" class="hidden">
+          <div class="bar">
+            <label class="lab">Apply to<select id="scope"><option value="all">All pages</option><option value="one">Preview page only</option></select></label>
+            <label class="lab">Preview page<input id="pgno" type="number" value="1" min="1" style="width:80px" /></label>
+            <label class="lab">Trim top %<input id="mt" type="number" value="0" min="0" max="45" style="width:80px" /></label>
+            <label class="lab">Trim bottom %<input id="mb" type="number" value="0" min="0" max="45" style="width:80px" /></label>
+            <label class="lab">Trim left %<input id="ml" type="number" value="0" min="0" max="45" style="width:80px" /></label>
+            <label class="lab">Trim right %<input id="mr" type="number" value="0" min="0" max="45" style="width:80px" /></label>
+            <button id="chg" class="btn btn-sm" type="button">Change file</button>
+          </div>
+          <div class="pv"><img id="pvImg" alt="Page preview" /><div id="rect" class="crop-rect"></div></div>
+          <div class="toolbar" style="justify-content:center"><button id="save" class="btn btn-primary" type="button">Crop &amp; Download</button></div>
+        </div>
+        <p id="msg" class="status"></p>
+      </div>
+    </main>
+
+    <script src="/app.js"></script>
+    <script>
+(function(){
+"use strict";
+
+const $=(id)=>document.getElementById(id);
+const {getPdfLib,downloadPdfBytes,triggerDownloadBlob}=window.PdfStudio;
+let F=null;
+const u8=(b)=>b.slice(0);
+const setMsg=(t)=>{$("msg").textContent=t;};
+async function open(file){
+  if(!file)return;
+  if(!/\.pdf$/i.test(file.name)&&!/pdf$/i.test(file.type)){alert("Please choose a PDF file.");return;}
+  try{
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    const pdfjs=await pdfjsLib.getDocument({data:u8(bytes)}).promise;
+    F={name:file.name,bytes,pages:pdfjs.numPages,pdfjs};
+    $("up").classList.add("hidden");$("work").classList.remove("hidden");
+    setMsg(file.name+" — "+F.pages+" page(s). Processed locally, never uploaded.");
+    await onLoaded();
+  }catch(e){F=null;alert("Could not read this PDF (it may be password-protected).");}
+}
+const drop=$("drop");
+drop.addEventListener("click",()=>{$("fileIn").value="";$("fileIn").click();});
+["dragenter","dragover"].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add("dragover");}));
+["dragleave","drop"].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove("dragover");}));
+drop.addEventListener("drop",e=>open(e.dataTransfer.files[0]));
+$("fileIn").addEventListener("change",e=>open(e.target.files[0]));
+function reset(){F=null;$("work").classList.add("hidden");$("up").classList.remove("hidden");setMsg("");}
+$("chg").onclick=reset;
+async function previewPage(n,imgId){
+  const p=await F.pdfjs.getPage(n);const b=p.getViewport({scale:1});
+  const v=p.getViewport({scale:700/b.width});
+  const c=document.createElement("canvas");c.width=v.width;c.height=v.height;
+  const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);
+  await p.render({canvasContext:x,viewport:v}).promise;
+  $(imgId).src=c.toDataURL("image/jpeg",.88);
+  return {w:b.width,h:b.height};
+}
+
+function margins(){const c=(id)=>Math.min(45,Math.max(0,+$("m"+id).value||0))/100;
+  return {t:c("t"),b:c("b"),l:c("l"),r:c("r")};}
+function drawRect(){const m=margins(),r=$("rect");
+  r.style.left=(m.l*100)+"%";r.style.right=(m.r*100)+"%";
+  r.style.top=(m.t*100)+"%";r.style.bottom=(m.b*100)+"%";}
+async function onLoaded(){$("pgno").max=F.pages;await previewPage(1,"pvImg");drawRect();}
+["mt","mb","ml","mr"].forEach(id=>$(id).addEventListener("input",drawRect));
+$("pgno").addEventListener("change",async()=>{const n=Math.min(F.pages,Math.max(1,+$("pgno").value||1));$("pgno").value=n;await previewPage(n,"pvImg");drawRect();});
+$("save").onclick=async()=>{
+  const m=margins();
+  if(!m.t&&!m.b&&!m.l&&!m.r)return setMsg("Set at least one trim % first.");
+  try{
+    const {PDFDocument}=getPdfLib();
+    const doc=await PDFDocument.load(u8(F.bytes));
+    const only=$("scope").value==="one"?(Math.min(F.pages,Math.max(1,+$("pgno").value||1))-1):-1;
+    doc.getPages().forEach((pg,i)=>{
+      if(only>=0&&i!==only)return;
+      const cb=pg.getCropBox();
+      const x=cb.x+cb.width*m.l, y=cb.y+cb.height*m.b;
+      const w=cb.width*(1-m.l-m.r), h=cb.height*(1-m.t-m.b);
+      pg.setCropBox(x,y,w,h);
+      pg.setMediaBox(x,y,w,h);
+    });
+    downloadPdfBytes(await doc.save(),F.name.replace(/\.pdf$/i,"")+"-cropped.pdf");
+    setMsg("Done! Cropped PDF download started.");
+  }catch(e){setMsg("Error: "+e.message);}
+};
+
+})();
+    </script>
+  </body>
+</html>
