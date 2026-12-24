@@ -31,6 +31,7 @@
       .show-seg .seg { border:1px dashed rgba(37,99,235,.45); background:rgba(59,130,246,.05); }
       .seg:hover { border:1px solid #2563eb; background:rgba(59,130,246,.14); }
       .seg.edited { border:1px solid #16a34a; overflow:visible; z-index:8; }
+      .seg-text, .seg-editor, .doc-item { font-synthesis:none; }
       .seg.edited .seg-text { position:absolute; left:0; top:0; white-space:pre; pointer-events:none; }
       .seg .seg-undo { display:none; position:absolute; top:-9px; right:-9px; width:18px; height:18px; border-radius:50%; border:1px solid #fff; background:#475569; color:#fff; font-size:11px; line-height:1; cursor:pointer; align-items:center; justify-content:center; z-index:12; }
       .seg.edited:hover .seg-undo { display:inline-flex; }
@@ -148,8 +149,12 @@
               <label>Style:
                 <select id="toolFontWeight">
                   <option value="regular">Regular</option>
+                  <option value="medium">Medium</option>
+                  <option value="semibold">SemiBold</option>
                   <option value="bold">Bold</option>
                   <option value="italic">Italic</option>
+                  <option value="mediumitalic">Medium Italic</option>
+                  <option value="semibolditalic">SemiBold Italic</option>
                   <option value="bolditalic">Bold Italic</option>
                 </select>
               </label>
@@ -214,7 +219,7 @@
           </div>
           <div id="editorHint" class="editor-hint"></div>
 
-          <div id="findBar" class="sejda-stylebar" style="display:none; background:#fffbeb;">
+          <div id="findBar" class="sejda-stylebar" style="display:none;">
             <label>Find text:
               <input id="findQueryInput" type="text" placeholder="Search in current PDF..." style="width:170px;" />
             </label>
@@ -223,7 +228,7 @@
               <input id="replaceQueryInput" type="text" placeholder="Replacement text..." style="width:170px;" />
             </label>
             <button id="replaceAllBtn" type="button" class="btn btn-sm btn-primary">Replace all</button>
-            <span id="findResultText" style="font-size:.78rem; font-weight:600; color:#92400e;"></span>
+            <span id="findResultText" style="font-size:.78rem; font-weight:600; color:#ffd48a;"></span>
           </div>
 
           <div id="thumbStrip" class="thumb-strip" aria-label="Page thumbnails"></div>

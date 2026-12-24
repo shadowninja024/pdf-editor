@@ -86,12 +86,22 @@
             : family === "condensed" ? '"Arial Narrow", "Roboto Condensed", "Liberation Sans Narrow", Arial, sans-serif'
             : 'Arial, Helvetica, "Liberation Sans", system-ui, sans-serif';
           const weight = (st && st.weight) || (bold ? 700 : 400);
-          let fontFamily = base;
+          let fontFamily = base, useWeight = weight, useItalic = italic;
           if (st && (st.matchKey || st.family)) {
             const resolved = ensurePreviewFont(Object.assign({}, st, { family, weight, bold, italic }));
-            if (resolved) fontFamily = '"' + previewFontName(resolved) + '", ' + base;
+            if (resolved) {
+              fontFamily = '"' + previewFontName(resolved) + '", ' + base;
+              /* Ask for exactly the weight/style of the loaded file.
+                 Asking for 700 when the (already bold) file was
+                 registered as a 400 face made the browser synthesise
+                 ANOTHER layer of bold on top in preview (edited text
+                 looked much heavier than the original), while export
+                 used the plain bold file. Preview and export must
+                 render the same glyphs. */
+              useWeight = resolved.weight; useItalic = resolved.italic;
+            }
           }
-          return { fontFamily, fontWeight: String(weight), fontStyle: italic ? "italic" : "normal" };
+          return { fontFamily, fontWeight: String(useWeight), fontStyle: useItalic ? "italic" : "normal" };
         }
         const weightName = (b, i) => (b && i ? "bolditalic" : b ? "bold" : i ? "italic" : "regular");
 
@@ -118,7 +128,8 @@
           "open-sans":{pkg:"open-sans",ver:"0.4.2",label:"Open Sans",w:{300:["300Light/OpenSans_300Light.ttf","0ceb0091b5426ef576c9e8f9f17fb010c3bddbb405250742887eeba92b382b4d","300Light_Italic/OpenSans_300Light_Italic.ttf","a76fba7c9af22f79197d92933a062ce686ef691d26b075880041a69c8c510268"],400:["400Regular/OpenSans_400Regular.ttf","33e93bec67d91c396876db50694213802a39e43a911bb5c22322f0dbdf4d5e43","400Regular_Italic/OpenSans_400Regular_Italic.ttf","dd74eb2d271b57ef5c382a97403818715bfb6b1d53d7fa6da9c88336763651fb"],500:["500Medium/OpenSans_500Medium.ttf","23e3e3945f88eaeb3152fc70eab7377e0c76f3a3c28f2f24b041f87fb8b001a3","500Medium_Italic/OpenSans_500Medium_Italic.ttf","4033e6aa44ec9e7555707b1db0fda677aaef877522e3888a9d4b998e1827172a"],600:["600SemiBold/OpenSans_600SemiBold.ttf","126a7c4db92d11e83360fb8cb120b880a5a619845fd545a7556d41e96d1aa9e7","600SemiBold_Italic/OpenSans_600SemiBold_Italic.ttf","c8835e06674734947f3efed7550096ed07f84789d97e5c20db86b761de81c262"],700:["700Bold/OpenSans_700Bold.ttf","5f4c6f0c6beae94863a099a7a538059c480f91587f1abffc06552e9fa3a44f40","700Bold_Italic/OpenSans_700Bold_Italic.ttf","c7e0a936ff0f08b6726cf205126a5e6dd6ae1340111325f7e86cbba1408e82d7"],800:["800ExtraBold/OpenSans_800ExtraBold.ttf","1c5a37e45cdeb42a94314e7beb51d8027edca0bc7e2b42f218e34475df974aa3","800ExtraBold_Italic/OpenSans_800ExtraBold_Italic.ttf","5beb62f58f3498e15301f0dc9258b551bf7c7f1011c63e8b927c1dd97b2669d4"]}},
           "lato":{pkg:"lato",ver:"0.4.1",label:"Lato",w:{300:["300Light/Lato_300Light.ttf","fb5343c4375c38b1c3026336d355335e6a5b8531cbc9c6506eb4b6f6d67c152f","300Light_Italic/Lato_300Light_Italic.ttf","6d5176f3babd0ccba79845088f8e9ede5dbb7b408fb40161963daa95a71cef2e"],400:["400Regular/Lato_400Regular.ttf","e82542aed8293f49fc83c4aaea566b1f6b4fc7a9ab5da11e6fb9bc0973b5324b","400Regular_Italic/Lato_400Regular_Italic.ttf","3be26bf6973f49df6a7dfd130041017354342bfbb023e6b9610b42daeba6de34"],700:["700Bold/Lato_700Bold.ttf","d7f0b7f2570f2f28b504da1181b4d71b1420b10be2c4fd690927f1c8ee3b19c3","700Bold_Italic/Lato_700Bold_Italic.ttf","e38611f4c0ff3251a58fe751991c39784d8f9be420b004891e0b9277228ec32f"],900:["900Black/Lato_900Black.ttf","abf64cfa14645043a7c33f76435125f8b3de79c510adb938a1c16085518d4341","900Black_Italic/Lato_900Black_Italic.ttf","e1eb271de3a571d566e534d3e521cfa46becfc789821257bc347455167d586f3"]}},
           "montserrat":{pkg:"montserrat",ver:"0.4.2",label:"Montserrat",w:{300:["300Light/Montserrat_300Light.ttf","963d772c9c44b3c401b257d693ad26006fc7bd54215957d51356b40e36353f84","300Light_Italic/Montserrat_300Light_Italic.ttf","02c8b14a1dc4f0b5920364ea7ccd966476e7450f22fc54e05e370fdfe6609141"],400:["400Regular/Montserrat_400Regular.ttf","ef9cf99f0175bef530b88934bd904fcf56f773cec6fd4dfb8ccaf7ce2bbd395e","400Regular_Italic/Montserrat_400Regular_Italic.ttf","7e87c0f96b39fbb919b30aef8991323d0b257649f391e6456bcf03c231448f49"],500:["500Medium/Montserrat_500Medium.ttf","cd161cba3a3cdcf68ad721920fcd164c87e7b7cc9e6bad510278c3fa378d91d2","500Medium_Italic/Montserrat_500Medium_Italic.ttf","6fff5b96f46799dd903d5cbf99f0901d3077e5b99843e5a92b6a3a324b6dd99f"],600:["600SemiBold/Montserrat_600SemiBold.ttf","9c4db3814875410e7d64fdc8e69676c3b84968bb15bf3ace8b3944c59fbc56b6","600SemiBold_Italic/Montserrat_600SemiBold_Italic.ttf","f858d3964389a4e45eb340d9d35c0f4515ec7ee35d079e3800a5c22d9c697d50"],700:["700Bold/Montserrat_700Bold.ttf","7fa93d7daa5c2f881a6727229c211782de6b76008fbd6346b3d7664e8fc83f43","700Bold_Italic/Montserrat_700Bold_Italic.ttf","001a59b0f2c541080033b83ca6dfacce03095d99caa3594835f51b7c6d9ce758"],800:["800ExtraBold/Montserrat_800ExtraBold.ttf","5cf0a23133ccce35f9e115b8dbbf90434201827bc2465d12f9d91bbf02cf9466","800ExtraBold_Italic/Montserrat_800ExtraBold_Italic.ttf","45ce93da96fbcff5547cf081bc979cd525c3567bd732f830febde8f29f2bffd2"],900:["900Black/Montserrat_900Black.ttf","b48e6741b9889ede4ffe3d8acfda3e6917c62127537b19fe7206cba04e6ebb63","900Black_Italic/Montserrat_900Black_Italic.ttf","0630ee6bc069c14d288cdec9e35227e140dd9272dd43db3e54a0e78ea3db3052"]}},
-          "inter":{pkg:"inter",ver:"0.4.3",label:"Inter",w:{300:["300Light/Inter_300Light.ttf","b5d77067f596f8869f856ce593975c870af67421c8ed3854e88a861a47f3f422","300Light_Italic/Inter_300Light_Italic.ttf","2a10723dcb34bd195277a92db8589c8c0b0404e76704687bf2037a6c04f10848"],400:["400Regular/Inter_400Regular.ttf","a414b48aa577ef2c62ebb135341ddeef33ee26a4f5dc9f787f93c1aab08ebb50","400Regular_Italic/Inter_400Regular_Italic.ttf","c8c09e4bd08de7b901b4561f16ce9bb1ab3ffa420cfaef9f2a40286e14300e75"],500:["500Medium/Inter_500Medium.ttf","f1738576525e86db1d5cf63a6c1b56e0a7e2a2898b499ac93db95f2e7a9f9cd5","500Medium_Italic/Inter_500Medium_Italic.ttf","4da3a591da4809ef65d0ffc0085c50a859723c5574aa5608c1b7175d2dce33e1"],600:["600SemiBold/Inter_600SemiBold.ttf","f30e9d2574c3bec5144347ff965f9841c8f06857f0b7383000f8c9489a161841","600SemiBold_Italic/Inter_600SemiBold_Italic.ttf","70decc884a5641a35126dc6b7926235f888e7633691259e007ab45d01f09632c"],700:["700Bold/Inter_700Bold.ttf","fbe825cbfc749317f57a1433d3905aa9d3f388732fd29b8e8a36f34845e3bc3e","700Bold_Italic/Inter_700Bold_Italic.ttf","bcc655acbd25f44eed4894f3c65f836503476db411c540d8dd5b616ef60c1825"],800:["800ExtraBold/Inter_800ExtraBold.ttf","1b9fab96ffc7bca31a9d4cd4d660cce80b94695908ec7613afdece2b8cf803c2","800ExtraBold_Italic/Inter_800ExtraBold_Italic.ttf","952cccc4badf3d0ea5aed7e1b2434238692c196b91f94510ef8a2271a2547f13"],900:["900Black/Inter_900Black.ttf","1361749967ed6df22a31a2f320153a931b4154d7e3755d05fb98ed76bd35cb8c","900Black_Italic/Inter_900Black_Italic.ttf","9b8d51a64c80772802bfe1581893f841f748e699f2701d1ff88805c14a148448"]}}
+          "inter":{pkg:"inter",ver:"0.4.3",label:"Inter",w:{300:["300Light/Inter_300Light.ttf","b5d77067f596f8869f856ce593975c870af67421c8ed3854e88a861a47f3f422","300Light_Italic/Inter_300Light_Italic.ttf","2a10723dcb34bd195277a92db8589c8c0b0404e76704687bf2037a6c04f10848"],400:["400Regular/Inter_400Regular.ttf","a414b48aa577ef2c62ebb135341ddeef33ee26a4f5dc9f787f93c1aab08ebb50","400Regular_Italic/Inter_400Regular_Italic.ttf","c8c09e4bd08de7b901b4561f16ce9bb1ab3ffa420cfaef9f2a40286e14300e75"],500:["500Medium/Inter_500Medium.ttf","f1738576525e86db1d5cf63a6c1b56e0a7e2a2898b499ac93db95f2e7a9f9cd5","500Medium_Italic/Inter_500Medium_Italic.ttf","4da3a591da4809ef65d0ffc0085c50a859723c5574aa5608c1b7175d2dce33e1"],600:["600SemiBold/Inter_600SemiBold.ttf","f30e9d2574c3bec5144347ff965f9841c8f06857f0b7383000f8c9489a161841","600SemiBold_Italic/Inter_600SemiBold_Italic.ttf","70decc884a5641a35126dc6b7926235f888e7633691259e007ab45d01f09632c"],700:["700Bold/Inter_700Bold.ttf","fbe825cbfc749317f57a1433d3905aa9d3f388732fd29b8e8a36f34845e3bc3e","700Bold_Italic/Inter_700Bold_Italic.ttf","bcc655acbd25f44eed4894f3c65f836503476db411c540d8dd5b616ef60c1825"],800:["800ExtraBold/Inter_800ExtraBold.ttf","1b9fab96ffc7bca31a9d4cd4d660cce80b94695908ec7613afdece2b8cf803c2","800ExtraBold_Italic/Inter_800ExtraBold_Italic.ttf","952cccc4badf3d0ea5aed7e1b2434238692c196b91f94510ef8a2271a2547f13"],900:["900Black/Inter_900Black.ttf","1361749967ed6df22a31a2f320153a931b4154d7e3755d05fb98ed76bd35cb8c","900Black_Italic/Inter_900Black_Italic.ttf","9b8d51a64c80772802bfe1581893f841f748e699f2701d1ff88805c14a148448"]}},
+          "noto-sans":{pkg:"noto-sans",ver:"0.4.2",label:"Noto Sans",w:{300:["300Light/NotoSans_300Light.ttf","ad161dc21b079cabda74ba05032d63f729fb54ed899e995401bde1e49e19872e","300Light_Italic/NotoSans_300Light_Italic.ttf","43c9b71cd1d78267e6cb255c2efcf7e018bbdf14721691f0a8ae16ff14957357"],400:["400Regular/NotoSans_400Regular.ttf","fe8c022f48d8dd29f17b744d16f9346f4357e16f7d4f7be58b000ae7c291b614","400Regular_Italic/NotoSans_400Regular_Italic.ttf","feb3e57888ce3acb604f270c278cfb304c674306518771619ddbdefca42a066b"],500:["500Medium/NotoSans_500Medium.ttf","8c1dc004996029f804283dd398ca2a05d4d33ebcba5c0d25ea13fd2026572279","500Medium_Italic/NotoSans_500Medium_Italic.ttf","79c5da7292be70321fc0e4fec579d1e53b6bf6475e1989254a821baa228e5c04"],600:["600SemiBold/NotoSans_600SemiBold.ttf","e691fe27813ec6ed11d0a5be4c6c1f6739996ed682462eaa3244a6185217dd6c","600SemiBold_Italic/NotoSans_600SemiBold_Italic.ttf","2278c2c315883b452a3ae4387f57638490c9d7645e334c961129af4e744a4150"],700:["700Bold/NotoSans_700Bold.ttf","13a813c49624ae3ba3c5c6e72c5ebffc4b9e1e6ea32f421c04069b037c6ad431","700Bold_Italic/NotoSans_700Bold_Italic.ttf","7e34616e092593c340449baf9a259075a054c6419511ccf21ff0d83a1c9dd0d0"],800:["800ExtraBold/NotoSans_800ExtraBold.ttf","d0ba2f6bcc66ff9cadf6c0c8022484ba591db8a170691437485fb95b25dc18b8","800ExtraBold_Italic/NotoSans_800ExtraBold_Italic.ttf","e86f228fe098f0d2a6edbfb00a42e954c7d6c026353c1df0362145c55c130fb4"]}}
         };
         const FONTKIT_URL = "https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js";
         const FONTKIT_SHA384 = "2p6U+1mmqF10USehFeRiyG2ESG9FwIqN+jxULn5w9jjQIihSn9Pt13dVCn/Hawjn";
@@ -131,18 +142,25 @@
           const raw = cleanFontName(fname).toLowerCase();
           const low = raw.replace(/[^a-z0-9]+/g, "");
           const num = raw.match(/(?:^|[^0-9])([1-9]00)(?:[^0-9]|$)/) || low.match(/w([1-9]00)$/);
+          /* Name tokens first, finest first: pdf.js bold/black flags are
+             coarse (a Medium/SemiBold face can carry the bold flag), so
+             trusting the flag before the name overshot Medium -> Bold. */
           if (/thin|hairline/.test(low)) return { weight: 100, explicit: true };
           if (/extralight|ultralight/.test(low)) return { weight: 200, explicit: true };
           if (/semibold|demibold|demi/.test(low)) return { weight: 600, explicit: true };
           if (/extrabold|ultrabold/.test(low)) return { weight: 800, explicit: true };
-          if (/black|heavy/.test(low) || (fo && fo.black)) return { weight: 900, explicit: true };
-          if (/bold/.test(low) || (fo && fo.bold)) return { weight: 700, explicit: true };
+          if (/extrablack|ultrablack/.test(low)) return { weight: 900, explicit: true };
+          if (/black/.test(low)) return { weight: 900, explicit: true };
+          if (/heavy/.test(low)) return { weight: 800, explicit: true };
+          if (/bold/.test(low)) return { weight: 700, explicit: true };
           if (/medium/.test(low)) return { weight: 500, explicit: true };
           if (/light/.test(low)) return { weight: 300, explicit: true };
+          if (/regular|book|normal|roman/.test(low)) return { weight: 400, explicit: true };
           if (num) return { weight: Number(num[1]), explicit: true };
           const fw = fo && Number(fo.fontWeight || fo.weight);
           if (fw >= 100 && fw <= 900) return { weight: Math.round(fw / 100) * 100, explicit: true };
-          if (/regular|book|normal/.test(low)) return { weight: 400, explicit: true };
+          if (fo && fo.black) return { weight: 900, explicit: true };
+          if (fo && fo.bold) return { weight: 700, explicit: true };
           return { weight: 400, explicit: false };
         }
         function matchFontKey(origName, family, condensedMetrics) {
@@ -158,8 +176,10 @@
           if (/lato/.test(low)) return "lato";
           if (/montserrat/.test(low)) return "montserrat";
           if (/inter/.test(low)) return "inter";
-          if (/verdana|dejavu/.test(low)) return "open-sans"; // wide humanist sans; closest available
-          if (/arial|helvetica|arimo|liberationsans|tahoma|segoe|notosans/.test(low)) return "arimo";
+          if (/notosans/.test(low)) return "noto-sans";
+          if (/segoe|tahoma|verdana|dejavu|sourcesans|frutiger|myriad/.test(low)) return "open-sans"; // humanist sans with 500/600
+          if (/sfpro|sanfrancisco|apple/.test(low)) return "inter";
+          if (/arial|helvetica|arimo|liberationsans/.test(low)) return "arimo";
           if (condensedMetrics || family === "condensed") return "roboto-condensed";
           if (family === "serif") return "tinos";
           if (family === "mono") return "cousine";
@@ -208,7 +228,7 @@
             const name = previewFontName(resolved);
             if (!previewLoaded[name]) {
               previewLoaded[name] = fetchFontBytes(resolved)
-                .then((buf) => new FontFace(name, buf).load())
+                .then((buf) => new FontFace(name, buf, { weight: String(resolved.weight), style: resolved.italic ? "italic" : "normal" }).load())
                 .then((face) => { document.fonts.add(face); })
                 .catch(() => { delete previewLoaded[name]; });
             }
@@ -539,7 +559,15 @@
               if (core.length < 3) core = cand.slice().sort((a, b) => b.dist - a.dist).slice(0, Math.max(3, cand.length >> 3));
               seg.colorHex = rgbToHex(
                 med(core.map((c) => c.px[0])), med(core.map((c) => c.px[1])), med(core.map((c) => c.px[2])));
-              // stroke width: horizontal runs of the coverage mask
+              // Stroke width: MEAN horizontal ink-run length / em.
+              // (Median runs quantise to whole pixels at 3px/pt and
+              // lumped 500/600/700 together.) Calibrated 2026-12-24 on
+              // Arimo/Carlito/Roboto/Open Sans/Inter/Noto/Lato/Tinos at
+              // 9-18pt: mean ratios ~0.08 (300), 0.11 (400), 0.13 (500),
+              // 0.145 (600), 0.16 (700), 0.185 (800); Carlito/Lato Bold
+              // measure ~0.144 (semibold-thick), which is exactly why
+              // nominal weight alone overshoots for some families.
+              // Boundaries sit a touch high: err lighter, never heavier.
               const emPx = Math.max(4, (seg.size || 12) * k);
               const lo = Math.min(24, coreDist * 0.35), hi = Math.max(lo + 1, coreDist);
               const mask = new Set();
@@ -549,17 +577,35 @@
                 let run = 0;
                 for (let x = ix0; x <= ix1; x++) {
                   if (x < ix1 && mask.has(y * W + x)) run++;
-                  else { if (run >= 1 && run <= emPx * 0.34) runs.push(run); run = 0; }
+                  else { if (run >= 2 && run <= emPx * 0.34) runs.push(run); run = 0; }
                 }
               }
               if (runs.length >= 8) {
-                seg.strokeRatio = Math.round((med(runs) / emPx) * 1000) / 1000;
+                const meanRun = runs.reduce((a, b) => a + b, 0) / runs.length;
+                seg.strokeRatio = Math.round((meanRun / emPx) * 1000) / 1000;
+                const adj = seg.family === "serif" ? -0.008 : seg.family === "condensed" ? -0.004 : 0;
+                const t = [0.092, 0.120, 0.136, 0.152, 0.178].map((v) => v + adj);
+                const strokeWeight = seg.strokeRatio < t[0] ? 300
+                  : seg.strokeRatio < t[1] ? 400
+                  : seg.strokeRatio < t[2] ? 500
+                  : seg.strokeRatio < t[3] ? 600
+                  : seg.strokeRatio < t[4] ? 700 : 800;
+                seg.strokeWeight = strokeWeight;
                 if (!seg.weightExplicit) {
-                  const t = seg.family === "serif" ? [0.1, 0.128]
-                    : seg.family === "condensed" ? [0.108, 0.138] : [0.118, 0.148];
-                  seg.weight = seg.strokeRatio < t[0] ? 400 : seg.strokeRatio < t[1] ? 600 : 700;
-                  seg.is_bold = seg.weight >= 600;
+                  seg.weight = strokeWeight;
+                } else if (seg.weight >= 600 && strokeWeight <= seg.weight - 100 &&
+                           runs.length >= 20 && (seg.size || 0) >= 9.5 &&
+                           (seg.text || "").trim().length >= 4 &&
+                           FONT_FILES[seg.matchKey] && FONT_FILES[seg.matchKey].w[strokeWeight]) {
+                  /* Name says Bold but the ink is only semibold-thick
+                     (e.g. Calibri Bold measured, Arimo would replace it):
+                     use the measured weight so the replacement is not
+                     heavier than the original. Only when the matched
+                     family actually has that intermediate file, and
+                     never upgrade above the named weight. */
+                  seg.weight = strokeWeight;
                 }
+                seg.is_bold = seg.weight >= 600;
               }
               seg.colorSampled = true; seg.sampleScale = k;
             }
@@ -744,14 +790,18 @@
         }
 
         /* ----------------------------------------------------- INLINE EDITOR */
+        const WEIGHT_OPTIONS = { regular: 400, medium: 500, semibold: 600, bold: 700 };
         function readControls() {
           const w = toolFontWeight.value || "regular";
-          const bold = w.includes("bold");
-          return { family: toolFontFamily.value || "sans", bold, weight: bold ? 700 : 400, italic: w.includes("italic"), size: Number(toolFontSize.value) || 12, color: toolColor.value || "#000000" };
+          const weight = WEIGHT_OPTIONS[w.replace("italic", "")] || 400;
+          return { family: toolFontFamily.value || "sans", bold: weight >= 600, weight, italic: w.includes("italic"), size: Number(toolFontSize.value) || 12, color: toolColor.value || "#000000" };
         }
         function writeControls(st) {
           toolFontFamily.value = ["sans", "serif", "mono"].includes(st.family) ? st.family : "sans";
-          toolFontWeight.value = weightName((st.weight || (st.bold ? 700 : 400)) >= 600, st.italic);
+          const w = st.weight || (st.bold ? 700 : 400);
+          const nearest = Object.keys(WEIGHT_OPTIONS).reduce((best, k) =>
+            Math.abs(WEIGHT_OPTIONS[k] - w) < Math.abs(WEIGHT_OPTIONS[best] - w) ? k : best, "regular");
+          toolFontWeight.value = nearest + (st.italic ? "italic" : "");
           toolFontSize.value = String(Math.round(st.size * 10) / 10); toolColor.value = st.color;
         }
 
@@ -906,7 +956,11 @@
             const patch = { size: st.size, color: st.color, italic: st.italic };
             const curGeneric = ["sans", "serif", "mono"].includes(cur.family) ? cur.family : "sans";
             if (st.family !== curGeneric) { patch.family = st.family; patch.matchKey = genericMatchKey(st.family); }
-            if (st.bold !== ((cur.weight || (cur.bold ? 700 : 400)) >= 600)) { patch.bold = st.bold; patch.weight = st.weight; }
+            const curW = cur.weight || (cur.bold ? 700 : 400);
+            /* Patch weight only if the current weight is one the
+               dropdown can represent; otherwise a size/colour tweak
+               would silently flatten e.g. 800 -> 700. */
+            if (st.weight !== curW && Object.values(WEIGHT_OPTIONS).includes(curW)) { patch.bold = st.bold; patch.weight = st.weight; }
             return patch;
           };
           if (S.editor) { S.editor.setStyle(applyTo(S.editor.style)); return; }
