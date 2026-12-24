@@ -1,4 +1,12 @@
+<p align="center"><img src="public/logo.svg" alt="Free PDF Studio logo" width="96" height="96" /></p>
+
 # Free PDF Studio
+
+**Free PDF tools that run in your browser — your files never leave your device.**
+Edit existing PDF text, merge, compress, split, organize, watermark, sign, redact,
+fill forms and convert PDFs, free with no sign-up and no uploads. Works on phone and PC.
+
+Live site: https://pdf-editor.shadowninja.workers.dev
 
 Browser-based PDF tools (merge, split, compress, organise, watermark,
 convert and edit). The editor needs no backend: pdf.js renders/extracts,

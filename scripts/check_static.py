@@ -17,11 +17,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PUBLIC = ROOT / "public"
 
-# Pages that must carry a meta description. compress.html / convert.html and
-# convert/* are not in this list yet (owned elsewhere); they only warn.
-MAIN_PAGES = ["index.html", "merge.html", "organize.html", "split.html",
-              "stamp.html", "edit.html", "tools.html", "crop.html",
-              "prepare.html", "extract.html"]
+# Every page must carry the full brand/meta block (see check_brand).
 
 errors, warnings = [], []
 
@@ -47,10 +43,42 @@ def check_links(html_files):
 def check_meta(html_files):
     for f in html_files:
         rel = str(f.relative_to(PUBLIC))
-        if not re.search(r'<meta\s+name="description"\s+content="[^"]+"',
-                         f.read_text(errors="replace")):
-            msg = f"public/{rel}: missing meta description"
-            (errors if rel in MAIN_PAGES else warnings).append(msg)
+        m = re.search(r'<meta\s+name="description"\s+content="([^"]+)"',
+                      f.read_text(errors="replace"))
+        if not m:
+            errors.append(f"public/{rel}: missing meta description")
+        elif not 100 <= len(m.group(1)) <= 170:
+            errors.append(f"public/{rel}: meta description length "
+                          f"{len(m.group(1))} outside 100-170")
+
+
+def check_brand(html_files):
+    """Logo, favicon, manifest and social meta on every page."""
+    required = [
+        (r'<link rel="icon" href="/favicon\.svg"', "favicon.svg link"),
+        (r'<link rel="apple-touch-icon" href="/logo\.svg"', "apple-touch-icon"),
+        (r'<link rel="manifest" href="/site\.webmanifest"', "web manifest"),
+        (r'<link rel="canonical" href="https://pdf-editor\.shadowninja\.workers\.dev/',
+         "canonical URL"),
+        (r'<meta property="og:image" content="https://[^"]+/og-image\.svg"',
+         "og:image"),
+        (r'<meta name="twitter:card" content="summary_large_image"',
+         "twitter card"),
+        (r'<meta name="theme-color" content="#12040a"', "theme-color"),
+        (r'<img class="brand-logo" src="/logo\.svg"', "header logo"),
+    ]
+    for f in html_files:
+        text = f.read_text(errors="replace")
+        rel = f.relative_to(ROOT)
+        for pattern, label in required:
+            if not re.search(pattern, text):
+                errors.append(f"{rel}: missing {label}")
+    for asset in ("logo.svg", "favicon.svg", "og-image.svg", "site.webmanifest"):
+        if not (PUBLIC / asset).is_file():
+            errors.append(f"public/{asset}: brand asset missing")
+    index = (PUBLIC / "index.html").read_text(errors="replace")
+    if '"@type":"WebApplication"' not in index and '"@type": "WebApplication"' not in index:
+        errors.append("public/index.html: missing WebApplication JSON-LD")
 
 
 def check_js():
@@ -98,14 +126,14 @@ def check_landing():
 def check_navigation(html_files):
     expected = ["/merge.html", "/compress.html", "/organize.html",
                 "/split.html", "/stamp.html", "/convert.html", "/edit.html", "/tools.html"]
-    brand = re.compile(r'<a href="([^"]+)" class="brand">')
+    brand = re.compile(r'<a href="([^"]+)" class="brand"[^>]*>')
     nav = re.compile(r'<a href="([^"]+)" class="nav-link(?: active)?">')
     for f in html_files:
         text = f.read_text(errors="replace")
         rel = f.relative_to(ROOT)
         brands = brand.findall(text)
-        if brands != ["/"]:
-            errors.append(f"{rel}: brand/logo link must point to '/', got {brands!r}")
+        if not brands or any(b != "/" for b in brands):
+            errors.append(f"{rel}: brand/logo links must point to '/', got {brands!r}")
         links = nav.findall(text)
         if links != expected:
             errors.append(f"{rel}: navigation links differ from the full menu: {links!r}")
@@ -127,6 +155,7 @@ def main():
         return 1
     check_links(html_files)
     check_meta(html_files)
+    check_brand(html_files)
     check_js()
     check_backend_default()
     check_landing()
