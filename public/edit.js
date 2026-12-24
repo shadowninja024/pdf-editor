@@ -20,11 +20,15 @@
         const stage = $("editorStage"), sheet = $("sheetContainer"), canvas = $("pdfRenderCanvas"), overlay = $("pdfOverlayLayer");
         const toolFontFamily = $("toolFontFamily"), toolFontWeight = $("toolFontWeight"), toolFontSize = $("toolFontSize"), toolColor = $("toolColor");
         const toolLinkInput = $("toolLinkInput"), toolFormType = $("toolFormType"), toolFormValue = $("toolFormValue"), toolShapeType = $("toolShapeType");
-        const optLinkWrap = $("optLinkWrap"), optFormWrap = $("optFormWrap"), optShapeWrap = $("optShapeWrap");
+        const toolShapeBorderColor = $("toolShapeBorderColor"), toolShapeBorderWidth = $("toolShapeBorderWidth");
+        const toolShapeFill = $("toolShapeFill"), toolShapeFillColor = $("toolShapeFillColor");
+        const toolShapeOpacity = $("toolShapeOpacity"), toolShapeOpacityLabel = $("toolShapeOpacityLabel");
+        const toolAnnotateColor = $("toolAnnotateColor"), finishPolygonBtn = $("finishPolygonBtn");
         const activeToolHint = $("activeToolHint"), showSegToggle = $("showSegToggle");
         const findBar = $("findBar"), findQueryInput = $("findQueryInput"), findRunBtn = $("findRunBtn"), findResultText = $("findResultText");
         const replaceQueryInput = $("replaceQueryInput"), replaceAllBtn = $("replaceAllBtn");
         const dropEmpty = $("dropEmpty"), thumbStrip = $("thumbStrip"), fitZoomBtn = $("fitZoomBtn"), zoomLabel = $("zoomLabel");
+        const zoomInBtn = $("zoomInBtn"), zoomOutBtn = $("zoomOutBtn");
         const sigModal = $("sigModal"), sigPad = $("sigPadCanvas");
 
         /* -------------------------------------------------------------- STATE
@@ -54,6 +58,7 @@
           renderSeq: 0,
           renderTask: null,
           pendingImage: null,       // asset id ready to place
+          poly: null,               // in-progress polygon {pageId, pts:[[x,y]...]} in points
           signature: null,          // asset id
         };
 
@@ -311,7 +316,7 @@
           const ready = S.pages.length > 0;
           prevBtn.disabled = !ready || S.cur <= 0;
           nextBtn.disabled = !ready || S.cur >= S.pages.length - 1;
-          rotateBtn.disabled = dupBtn.disabled = insertBtn.disabled = clearEditsBtn.disabled = applyBtn.disabled = fitZoomBtn.disabled = !ready;
+          rotateBtn.disabled = dupBtn.disabled = insertBtn.disabled = clearEditsBtn.disabled = applyBtn.disabled = fitZoomBtn.disabled = zoomInBtn.disabled = zoomOutBtn.disabled = !ready;
           zoomLabel.textContent = Math.round(S.zoom * 100) + "%";
           delBtn.disabled = !ready || S.pages.length <= 1;
           pageIndicatorEl.textContent = ready ? "Page " + (S.cur + 1) + " / " + S.pages.length : "Page 0 / 0";
@@ -320,36 +325,53 @@
           renderThumbs();
         }
         let thumbSig = "";
+        /* Page previews. NOTE: canvas cloning does NOT copy the bitmap
+           (that was the blank-thumbnail bug) — always drawImage the cached
+           canvas into a fresh canvas. Rendering is async per page so a
+           10+ page document never blocks the editor. */
+        function thumbCanvasCopy(src) {
+          const c = document.createElement("canvas");
+          c.width = src.width; c.height = src.height;
+          c.getContext("2d").drawImage(src, 0, 0);
+          return c;
+        }
         async function renderThumbs() {
           const sig = S.pages.map((pg) => pg.id + ":" + pg.src + ":" + pg.rot).join("|") + "#" + S.cur;
           if (sig === thumbSig) return; thumbSig = sig;
           const token = ++S.thumbToken;
-          thumbStrip.classList.toggle("has-pages", S.pages.length > 1);
+          thumbStrip.classList.toggle("has-pages", S.pages.length >= 1);
           thumbStrip.innerHTML = "";
-          if (!S.pdf || S.pages.length < 2) return;
+          if (!S.pdf || S.pages.length < 1) return;
           S.thumbCache = S.thumbCache || {};
           for (let i = 0; i < S.pages.length; i++) {
             const pg = S.pages[i];
             const btn = document.createElement("button");
             btn.type = "button"; btn.className = "thumb-btn" + (i === S.cur ? " active" : "");
             btn.title = "Go to page " + (i + 1);
+            btn.setAttribute("aria-label", "Page " + (i + 1) + " preview");
             const label = document.createElement("div"); label.textContent = String(i + 1);
             btn.addEventListener("click", () => goto(i));
             thumbStrip.appendChild(btn);
-            if (pg.src === null) { btn.append("Blank", label); continue; }
+            if (pg.src === null) {
+              const ph = document.createElement("div"); ph.className = "thumb-placeholder"; ph.textContent = "Blank";
+              btn.append(ph, label); continue;
+            }
             const cacheKey = pg.src + ":" + pg.rot;
-            if (S.thumbCache[cacheKey]) { btn.append(S.thumbCache[cacheKey].cloneNode(), label); continue; }
+            if (S.thumbCache[cacheKey]) { btn.append(thumbCanvasCopy(S.thumbCache[cacheKey]), label); continue; }
+            const ph = document.createElement("div"); ph.className = "thumb-placeholder"; ph.textContent = "…";
+            btn.append(ph, label);
             try {
               const page = await S.pdf.getPage(pg.src + 1);
               if (token !== S.thumbToken) return;
-              const vp = page.getViewport({ scale: 0.16, rotation: ((page.rotate || 0) + pg.rot) % 360 });
+              const vp = page.getViewport({ scale: 0.22, rotation: ((page.rotate || 0) + pg.rot) % 360 });
               const c = document.createElement("canvas");
               c.width = Math.max(1, Math.round(vp.width)); c.height = Math.max(1, Math.round(vp.height));
-              await page.render({ canvasContext: c.getContext("2d"), canvas: c, viewport: vp }).promise;
+              const cx = c.getContext("2d"); cx.fillStyle = "#ffffff"; cx.fillRect(0, 0, c.width, c.height);
+              await page.render({ canvasContext: cx, canvas: c, viewport: vp }).promise;
               if (token !== S.thumbToken) return;
               S.thumbCache[cacheKey] = c;
-              btn.append(c.cloneNode(), label);
-            } catch (_) { btn.append("Page", label); }
+              ph.replaceWith(thumbCanvasCopy(c));
+            } catch (_) { ph.textContent = "Page"; }
           }
         }
 
@@ -684,6 +706,7 @@
 
           // added items
           pg.items.forEach((it) => itemsLayer.appendChild(buildItemEl(it)));
+          if (S.poly && S.poly.pageId === pg.id && S.poly.pts.length) itemsLayer.appendChild(buildPolyPreview());
         }
 
         function addSegment(pg, r, edit, editable) {
@@ -890,10 +913,101 @@
           const it = selectedItem();
           if (it && it.type === "text") {
             pushUndo(); Object.assign(it, applyTo(it)); renderOverlay();
-          } else if (it && (it.type === "shape" || it.type === "markup")) { pushUndo(); it.color = st.color; renderOverlay(); }
+          } else if (it && it.type === "markup") { pushUndo(); it.color = st.color; renderOverlay(); }
         }
         [toolFontFamily, toolFontWeight, toolFontSize, toolColor].forEach((c) => { c.addEventListener("input", onStyleControl); c.addEventListener("change", onStyleControl); });
         showSegToggle.addEventListener("change", () => renderOverlay());
+
+        /* ------------------------------------------------------ SHAPE STYLE */
+        function readShapeStyle() {
+          return {
+            color: toolShapeBorderColor.value || "#e11d48",
+            borderWidth: clamp(Number(toolShapeBorderWidth.value) || 0, 0, 20),
+            fill: !!toolShapeFill.checked,
+            fillColor: toolShapeFillColor.value || "#facc15",
+            opacity: clamp((Number(toolShapeOpacity.value) || 0) / 100, 0, 1),
+          };
+        }
+        function writeShapeStyle(it) {
+          toolShapeBorderColor.value = it.color || "#e11d48";
+          toolShapeBorderWidth.value = String(it.borderWidth != null ? it.borderWidth : 2.5);
+          toolShapeFill.checked = it.fill !== false;
+          toolShapeFillColor.value = it.fillColor || "#facc15";
+          const pct = Math.round((it.opacity != null ? it.opacity : 0.45) * 100);
+          toolShapeOpacity.value = String(pct); toolShapeOpacityLabel.textContent = pct + "%";
+          if (it.shape) toolShapeType.value = it.shape;
+        }
+        function onShapeControl() {
+          toolShapeOpacityLabel.textContent = toolShapeOpacity.value + "%";
+          const it = selectedItem();
+          if (it && it.type === "shape") { pushUndo(); Object.assign(it, readShapeStyle()); renderOverlay(); }
+        }
+        [toolShapeBorderColor, toolShapeBorderWidth, toolShapeFill, toolShapeFillColor, toolShapeOpacity]
+          .forEach((c) => { c.addEventListener("input", onShapeControl); c.addEventListener("change", onShapeControl); });
+        toolShapeType.addEventListener("change", () => {
+          /* Switching shape type starts a new shape: deselect the old one
+             so changing fill/border for the next shape does not recolour it. */
+          S.selected = null; if (S.pages.length) renderOverlay();
+          if (toolShapeType.value !== "polygon") cancelPolygon();
+          say(toolShapeType.value === "polygon"
+            ? "Polygon: click each corner on the page, then Finish polygon (or double-click / Enter). Esc cancels."
+            : "Drag on the page to draw the shape.");
+        });
+        toolAnnotateColor.addEventListener("input", () => {
+          const it = selectedItem();
+          if (it && (it.type === "markup" || it.type === "stroke")) { pushUndo(); it.color = toolAnnotateColor.value; renderOverlay(); }
+        });
+
+        /* Polygon in progress: points in page points, previewed live. */
+        function buildPolyPreview() {
+          const st = readShapeStyle();
+          const { W, H } = baseDimsOf(curPage());
+          const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          svg.setAttribute("class", "poly-preview");
+          svg.setAttribute("width", String(W * S.scale)); svg.setAttribute("height", String(H * S.scale));
+          svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+          const pts = S.poly.pts;
+          const shape = document.createElementNS("http://www.w3.org/2000/svg", pts.length > 2 ? "polygon" : "polyline");
+          shape.setAttribute("points", pts.map((q) => q[0] + "," + q[1]).join(" "));
+          shape.setAttribute("fill", st.fill && pts.length > 2 ? st.fillColor : "none");
+          shape.setAttribute("fill-opacity", String(st.opacity));
+          shape.setAttribute("stroke", st.color); shape.setAttribute("stroke-width", String(Math.max(st.borderWidth, 1)));
+          shape.setAttribute("stroke-linejoin", "round");
+          svg.appendChild(shape);
+          pts.forEach((q, i) => {
+            const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+            c.setAttribute("cx", q[0]); c.setAttribute("cy", q[1]); c.setAttribute("r", String(5 / S.scale));
+            c.setAttribute("fill", i === 0 ? "#16a34a" : "#ffffff"); c.setAttribute("stroke", st.color);
+            c.setAttribute("stroke-width", String(1.5 / S.scale));
+            svg.appendChild(c);
+          });
+          return svg;
+        }
+        function updatePolygonUi() {
+          const active = !!(S.poly && S.poly.pts.length);
+          finishPolygonBtn.style.display = active ? "" : "none";
+          finishPolygonBtn.textContent = active ? "✓ Finish polygon (" + S.poly.pts.length + " pts)" : "✓ Finish polygon";
+        }
+        function cancelPolygon() { if (S.poly) { S.poly = null; updatePolygonUi(); if (S.pages.length) renderOverlay(); } }
+        function finishPolygon() {
+          if (!S.poly) return;
+          // drop near-duplicate points (e.g. the extra click of a double-click)
+          const pts = [];
+          for (const q of S.poly.pts) {
+            const last = pts[pts.length - 1];
+            if (!last || Math.hypot(q[0] - last[0], q[1] - last[1]) > 2) pts.push(q);
+          }
+          if (pts.length > 1 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) <= 4) pts.pop();
+          S.poly = null; updatePolygonUi();
+          if (pts.length < 3) { say("Polygon needs at least 3 points — cancelled."); renderOverlay(); return; }
+          const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+          const x = Math.min(...xs), y = Math.min(...ys);
+          const w = Math.max(1, Math.max(...xs) - x), h = Math.max(1, Math.max(...ys) - y);
+          addItem(Object.assign({ id: uid("it"), type: "shape", shape: "polygon", x, y, w, h,
+            pts: pts.map((q) => [(q[0] - x) / w, (q[1] - y) / h]) }, readShapeStyle()));
+          say("Polygon added. Drag to move, corner to resize, style it in the Shapes menu.");
+        }
+        finishPolygonBtn.addEventListener("click", finishPolygon);
 
         /* --------------------------------------------------------- ADDED ITEMS */
         function selectedItem() { return curPage() && curPage().items.find((i) => i.id === S.selected); }
@@ -919,13 +1033,29 @@
               im.style.cssText = "width:100%;height:100%;display:block;pointer-events:none;";
               el.appendChild(im);
             } else if (it.type === "shape") {
+              /* Unified SVG in page points: stroke width is in points and
+                 scales naturally with zoom (the old line used a 100x100
+                 viewBox + non-scaling-stroke + scale-multiplied width,
+                 which changed thickness with zoom). */
+              const bw = it.borderWidth != null ? it.borderWidth : 2.5;
+              const fill = it.fill === false ? "none" : (it.fillColor || "#facc15");
+              const fo = it.opacity != null ? it.opacity : 0.45;
+              const w = Math.max(it.w, 0.01), h = Math.max(it.h, 0.01), inset = bw / 2;
+              let inner = "";
               if (it.shape === "line") {
-                el.innerHTML = '<svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style="overflow:visible;pointer-events:none"><line x1="0" y1="' +
-                  (it.dir === "up" ? 100 : 0) + '" x2="100" y2="' + (it.dir === "up" ? 0 : 100) + '" stroke="' + it.color + '" stroke-width="' + (2.5 * S.scale) + '" vector-effect="non-scaling-stroke"/></svg>';
+                inner = '<line x1="0" y1="' + (it.dir === "up" ? h : 0) + '" x2="' + w + '" y2="' + (it.dir === "up" ? 0 : h) +
+                  '" stroke="' + it.color + '" stroke-width="' + Math.max(bw, 0.5) + '" stroke-opacity="' + (it.fill === false ? 1 : Math.max(fo, 0.15)) + '" stroke-linecap="round"/>';
+              } else if (it.shape === "circle") {
+                inner = '<ellipse cx="' + w / 2 + '" cy="' + h / 2 + '" rx="' + Math.max(w / 2 - inset, 0.1) + '" ry="' + Math.max(h / 2 - inset, 0.1) +
+                  '" fill="' + fill + '" fill-opacity="' + fo + '" stroke="' + it.color + '" stroke-width="' + bw + '"/>';
+              } else if (it.shape === "polygon" && it.pts && it.pts.length > 2) {
+                inner = '<polygon points="' + it.pts.map((q) => q[0] * w + "," + q[1] * h).join(" ") +
+                  '" fill="' + fill + '" fill-opacity="' + fo + '" stroke="' + it.color + '" stroke-width="' + bw + '" stroke-linejoin="round"/>';
               } else {
-                el.style.border = 2.5 * S.scale + "px solid " + it.color;
-                if (it.shape === "circle") el.style.borderRadius = "50%";
+                inner = '<rect x="' + inset + '" y="' + inset + '" width="' + Math.max(w - bw, 0.1) + '" height="' + Math.max(h - bw, 0.1) +
+                  '" fill="' + fill + '" fill-opacity="' + fo + '" stroke="' + it.color + '" stroke-width="' + bw + '"/>';
               }
+              el.innerHTML = '<svg class="shape-svg" viewBox="0 0 ' + w + " " + h + '" preserveAspectRatio="none">' + inner + "</svg>";
             } else if (it.type === "whiteout") {
               el.style.background = it.color || "#ffffff";
             } else if (it.type === "markup") {
@@ -943,7 +1073,7 @@
               if (it.formType === "checkbox") { el.style.textAlign = "center"; el.style.lineHeight = px(it.h); }
             } else if (it.type === "stroke") {
               el.innerHTML = '<svg width="100%" height="100%" viewBox="0 0 ' + it.w + " " + it.h + '" preserveAspectRatio="none" style="overflow:visible;pointer-events:none"><polyline fill="none" stroke="' + it.color +
-                '" stroke-width="' + (it.width * S.scale) + '" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="' +
+                '" stroke-width="' + it.width + '" stroke-linecap="round" stroke-linejoin="round" points="' +
                 it.pts.map((p) => p[0] + "," + p[1]).join(" ") + '"/></svg>';
             }
           }
@@ -970,6 +1100,8 @@
             itemsLayer.querySelectorAll(".doc-item.selected").forEach((n) => n.classList.remove("selected"));
             el.classList.add("selected");
             if (it.type === "text") writeControls({ family: it.family, bold: it.bold, italic: it.italic, size: it.size, color: it.color });
+            if (it.type === "shape") writeShapeStyle(it);
+            if (it.type === "markup" || it.type === "stroke") toolAnnotateColor.value = it.color || "#ef4444";
             const start = { x: e.clientX, y: e.clientY }; const o = { x: it.x, y: it.y }; let moved = false, pushed = false;
             el.setPointerCapture(e.pointerId);
             const mv = (ev) => {
@@ -1037,7 +1169,7 @@
           copy.id = uid("it"); copy.x += 14; copy.y += 14;
           addItem(copy); say("Item duplicated.");
         }
-        $("duplicateItemBtn").addEventListener("click", duplicateSelected);
+        document.querySelectorAll(".duplicateItemBtn").forEach((b) => b.addEventListener("click", duplicateSelected));
 
         function addItem(it) {
           pushUndo();
@@ -1100,7 +1232,14 @@
           if (drawingTool) {
             finishEditingSync();
             const p = evToPt(e);
-            if (S.tool === "annotate") startStroke(e, p); else startDragCreate(e, p, S.tool);
+            if (S.tool === "shape" && toolShapeType.value === "polygon") {
+              if (!S.poly || S.poly.pageId !== curPage().id) S.poly = { pageId: curPage().id, pts: [] };
+              const last = S.poly.pts[S.poly.pts.length - 1];
+              if (!last || Math.hypot(p.x - last[0], p.y - last[1]) > 2) S.poly.pts.push([p.x, p.y]);
+              updatePolygonUi(); renderOverlay();
+              say("Polygon: " + S.poly.pts.length + " point(s). Click more corners, then Finish polygon / double-click / Enter.");
+            }
+            else if (S.tool === "annotate") startStroke(e, p); else startDragCreate(e, p, S.tool);
             tap = null; return;
           }
           tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
@@ -1117,6 +1256,9 @@
           if (!released || multi || t.moved || now < multiUntil || now - t.t > 700) return;
           doTap(evToPt(e));
         }
+        overlay.addEventListener("dblclick", (e) => {
+          if (S.tool === "shape" && toolShapeType.value === "polygon" && S.poly) { e.preventDefault(); finishPolygon(); }
+        });
         overlay.addEventListener("pointerup", (e) => endPointer(e, true));
         overlay.addEventListener("pointercancel", (e) => endPointer(e, false));
 
@@ -1141,6 +1283,7 @@
             addItem(type === "checkbox"
               ? { id: uid("it"), type: "form", formType: "checkbox", x: p.x - 8, y: p.y - 8, w: 16, h: 16, value: "" }
               : { id: uid("it"), type: "form", formType: "text", x: p.x, y: p.y - 11, w: 150, h: 22, value: toolFormValue.value || "" });
+            say("Fillable " + (type === "checkbox" ? "checkbox" : "text field") + " placed. It will be typeable/tickable in the downloaded PDF.");
           }
         }
 
@@ -1172,14 +1315,14 @@
             prev.remove();
             if (multi || performance.now() < multiUntil) return; // pinch, not a drawing
             let b = box(); const tiny = b.w < 6 && b.h < 6;
-            const color = toolColor.value || "#0f172a";
+            const color = toolAnnotateColor.value || "#ef4444";
             if (["highlight", "underline", "strike"].includes(tool)) {
               if (tiny) b = { x: p0.x, y: p0.y - 8, w: 120, h: 16 };
               addItem({ id: uid("it"), type: "markup", kind: tool, x: b.x, y: b.y, w: Math.max(b.w, 4), h: Math.max(b.h, 6), color: tool === "highlight" ? "#facc15" : color });
             } else if (tool === "redact") {
               if (tiny) b = { x: p0.x - 50, y: p0.y - 9, w: 100, h: 18 };
               addItem({ id: uid("it"), type: "redact", x: b.x, y: b.y, w: b.w, h: b.h, dims: Object.assign({}, baseDimsOf(curPage())), pageRotation: S.pageRot[curPage().src] || 0 });
-              say("Redaction queued: the content underneath will be permanently removed on export.");
+              say("Redaction queued — content underneath is permanently removed when you tap Apply changes (not just covered). Drag the box to adjust it first if needed.");
             } else if (tool === "whiteout") {
               if (tiny) b = { x: p0.x - 50, y: p0.y - 9, w: 100, h: 18 };
               addItem({ id: uid("it"), type: "whiteout", x: b.x, y: b.y, w: b.w, h: b.h, color: sampleBg(b.x, b.y, b.w, b.h) });
@@ -1190,7 +1333,7 @@
               const shape = toolShapeType.value || "rect";
               if (tiny) b = shape === "line" ? { x: p0.x, y: p0.y, w: 110, h: 0.01 } : { x: p0.x, y: p0.y, w: 110, h: 64 };
               const dir = (p1.x - p0.x) * (p1.y - p0.y) >= 0 ? "down" : "up";
-              addItem({ id: uid("it"), type: "shape", shape, x: b.x, y: b.y, w: Math.max(b.w, 0.01), h: Math.max(b.h, 0.01), dir, color });
+              addItem(Object.assign({ id: uid("it"), type: "shape", shape, x: b.x, y: b.y, w: Math.max(b.w, 0.01), h: Math.max(b.h, 0.01), dir }, readShapeStyle()));
             }
           };
           overlay.addEventListener("pointermove", mv); overlay.addEventListener("pointerup", up); overlay.addEventListener("pointercancel", up);
@@ -1198,7 +1341,7 @@
 
         function startStroke(e, p0) {
           overlay.setPointerCapture(e.pointerId);
-          const color = toolColor.value || "#ef4444";
+          const color = toolAnnotateColor.value || "#ef4444";
           const pts = [[p0.x, p0.y]];
           const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
           svg.setAttribute("width", itemsLayer.style.width); svg.setAttribute("height", itemsLayer.style.height);
@@ -1226,6 +1369,12 @@
           if (mod && e.key.toLowerCase() === "f" && S.pages.length) {
             e.preventDefault(); findBar.style.display = "flex"; findQueryInput.focus(); findQueryInput.select(); return;
           }
+          if (mod && (e.key === "+" || e.key === "=" || e.key === "-" || e.key === "0") && S.pages.length) {
+            e.preventDefault(); // zoom the PDF, never the whole browser
+            applyZoom(e.key === "0" ? 1 : S.zoom + (e.key === "-" ? -0.2 : 0.2)); return;
+          }
+          if (S.poly && e.key === "Enter") { e.preventDefault(); finishPolygon(); return; }
+          if (S.poly && e.key === "Escape") { e.preventDefault(); cancelPolygon(); say("Polygon cancelled."); return; }
           if (S.editor || /INPUT|SELECT|TEXTAREA/.test((e.target && e.target.tagName) || "")) return;
           if ((e.key === "Delete" || e.key === "Backspace") && S.selected) { e.preventDefault(); removeItem(S.selected); }
           else if (mod && e.key.toLowerCase() === "z" && e.shiftKey) { e.preventDefault(); redo(); }
@@ -1239,7 +1388,14 @@
           else if (e.key === "PageUp") goto(S.cur - 1);
         });
 
-        /* ----------------------------------------------------------- TOOLBAR */
+        /* ----------------------------------------------------------- TOOLBAR
+           One menu button per category; clicking it shows ONLY that
+           category's options panel. Annotate's sub-tools (Draw /
+           Highlight / Underline / Strikethrough / Whiteout / Redact)
+           live inside the Annotate panel. */
+        const TOOL_CATEGORY = { select: "select", text: "text", link: "link", form: "form", image: "image",
+          sign: "sign", shape: "shape", annotate: "annotate", whiteout: "annotate", highlight: "annotate",
+          underline: "annotate", strike: "annotate", redact: "annotate" };
         async function setTool(tool) {
           await finishEditing();
           if (tool === "undo") { await undo(); return; }
@@ -1249,28 +1405,33 @@
             if (findBar.style.display === "flex") findQueryInput.focus();
             return;
           }
+          if (tool !== "shape") cancelPolygon();
           if (tool === "image" && !S.pendingImage) { imgInput.value = ""; imgInput.click(); }
           S.tool = tool;
-          document.querySelectorAll(".sejda-tool-btn").forEach((b) => b.classList.toggle("active", b.dataset.tool === tool));
-          optLinkWrap.style.display = tool === "link" ? "inline-flex" : "none";
-          optFormWrap.style.display = tool === "form" ? "inline-flex" : "none";
-          optShapeWrap.style.display = tool === "shape" ? "inline-flex" : "none";
+          const cat = TOOL_CATEGORY[tool] || "select";
+          document.querySelectorAll("[data-category]").forEach((b) => b.classList.toggle("active", b.dataset.category === cat));
+          document.querySelectorAll("[data-panel]").forEach((el) => el.classList.toggle("active", el.dataset.panel === cat));
+          document.querySelectorAll("[data-subtool]").forEach((b) => b.classList.toggle("active", b.dataset.subtool === tool));
           const labels = {
             select: "Select / Move (tap text to edit it)", text: "Text (tap existing text to edit, or empty space to add)",
-            link: "Links (drag a box, or tap)", form: "Forms (tap to place)", image: "Images (tap to place)", sign: "Sign (tap to place)",
-            shape: "Shapes (drag to draw)", annotate: "Annotate (draw freehand)", whiteout: "Whiteout (drag over content to hide it)",
+            link: "Links (drag a box)", form: "Forms (tap to place a fillable field)", image: "Images (tap to place)", sign: "Sign (tap to place)",
+            shape: "Shapes (drag to draw; Polygon = click points)", annotate: "Annotate (draw freehand)", whiteout: "Whiteout (drag over content to hide it)",
             highlight: "Highlight (drag over text)", underline: "Underline (drag under text)", strike: "Strikethrough (drag over text)",
             redact: "Redact (drag over content to permanently remove it)",
           };
           activeToolHint.textContent = "Active: " + (labels[tool] || tool);
           const hints = {
-            whiteout: "Whiteout only hides content visually. Use Redact or Edit Text to really remove content.",
-            redact: "Redaction permanently removes the underlying text and images when you apply changes.",
+            whiteout: "Whiteout only hides content visually — it is still in the file. Use Redact to really remove content.",
+            redact: "Redact: drag a box over content. On Apply changes the text/images underneath are permanently removed from the file, then a black box is drawn. Check the box covers everything before applying.",
+            form: "Forms adds fillable fields other people can type / tick in after downloading. Tap the page to place one.",
+            shape: toolShapeType.value === "polygon" ? "Polygon: click each corner to map a complex area, then Finish polygon / double-click / Enter. Esc cancels." : "",
           };
           hintEl.textContent = hints[tool] || "";
           if (S.pages.length) await renderOverlay();
         }
         document.querySelectorAll(".sejda-tool-btn").forEach((b) => b.addEventListener("click", () => setTool(b.dataset.tool)));
+        document.querySelectorAll("[data-subtool]").forEach((b) => b.addEventListener("click", () => setTool(b.dataset.subtool)));
+        $("chooseImageBtn").addEventListener("click", () => { imgInput.value = ""; imgInput.click(); });
 
         /* signature pad */
         const sigCtx = sigPad.getContext("2d");
@@ -1289,7 +1450,7 @@
         });
 
         /* --------------------------------------------------------- PAGE TOOLS */
-        async function goto(i) { await finishEditing(); S.cur = clamp(i, 0, S.pages.length - 1); S.selected = null; await renderPage(); }
+        async function goto(i) { await finishEditing(); S.poly = null; updatePolygonUi(); S.cur = clamp(i, 0, S.pages.length - 1); S.selected = null; await renderPage(); }
         prevBtn.addEventListener("click", () => goto(S.cur - 1));
         nextBtn.addEventListener("click", () => goto(S.cur + 1));
 
@@ -1330,10 +1491,41 @@
           updateButtons(); await renderOverlay(); say("Cleared edits on this page.");
         });
 
-        async function applyZoom(z) { if (!S.pages.length) return; S.zoom = clamp(Number(z.toFixed(2)), 0.5, 3); await renderPage(); say("Zoom: " + Math.round(S.zoom * 100) + "%"); }
+        async function applyZoom(z, anchor) {
+          if (!S.pages.length) return;
+          const next = clamp(Number(z.toFixed(2)), 0.5, 3);
+          if (next === S.zoom && !anchor) { say("Zoom: " + Math.round(S.zoom * 100) + "%"); return; }
+          let ratio = null;
+          if (anchor) {
+            const r = sheet.getBoundingClientRect();
+            if (r.width > 0) ratio = { x: (anchor.x - r.left) / r.width, y: (anchor.y - r.top) / r.height };
+          }
+          S.zoom = next; await renderPage();
+          if (anchor && ratio) {
+            const r = sheet.getBoundingClientRect();
+            const dx = anchor.x - (r.left + ratio.x * r.width), dy = anchor.y - (r.top + ratio.y * r.height);
+            stage.scrollLeft -= dx; window.scrollBy(-dx, -dy);
+          }
+          say("Zoom: " + Math.round(S.zoom * 100) + "%");
+        }
         fitZoomBtn.addEventListener("click", () => applyZoom(1));
+        zoomInBtn.addEventListener("click", () => applyZoom(S.zoom + 0.25));
+        zoomOutBtn.addEventListener("click", () => applyZoom(S.zoom - 0.25));
         $("railZoomIn").addEventListener("click", () => applyZoom(S.zoom + 0.2));
         $("railZoomOut").addEventListener("click", () => applyZoom(S.zoom - 0.2));
+        /* Ctrl+scroll (and trackpad pinch, which browsers send as
+           ctrl+wheel) zooms ONLY the PDF. Without preventDefault the
+           whole browser zooms and the editor layout/editing breaks. */
+        let wheelZoom = null, wheelTimer = null;
+        stage.addEventListener("wheel", (e) => {
+          if (!(e.ctrlKey || e.metaKey) || !S.pages.length) return;
+          e.preventDefault();
+          const base = wheelZoom != null ? wheelZoom : S.zoom;
+          wheelZoom = clamp(base * Math.exp(-e.deltaY * 0.0015), 0.5, 3);
+          const anchor = { x: e.clientX, y: e.clientY };
+          clearTimeout(wheelTimer);
+          wheelTimer = setTimeout(() => { const z = wheelZoom; wheelZoom = null; applyZoom(z, anchor); }, 60);
+        }, { passive: false });
 
         // pinch zoom (commit when fingers lift)
         let pinch = null;
@@ -1564,7 +1756,8 @@
                 if (it.type !== "redact") continue;
                 const key = pg.src + ":" + it.id;
                 if (seenRedact.has(key)) continue; seenRedact.add(key);
-                redactRects.push({ src: pg.src, bbox: [it.x, it.y, it.x + it.w, it.y + it.h], dims: it.dims, pageRotation: it.pageRotation });
+                redactRects.push({ src: pg.src, bbox: [it.x, it.y, it.x + it.w, it.y + it.h],
+                  dims: Object.assign({}, baseDimsOf(pg)), pageRotation: S.pageRot[pg.src] || 0 });
               }
             }
             let work = S.bytes, trulyRemoved = false;
@@ -1693,16 +1886,29 @@
                     page.drawText(safeText(font, ln), { x: o.x, y: o.y, size: it.size, font, color: rgb(c.r, c.g, c.b), rotate: m.rot });
                   });
                 } else if (it.type === "shape") {
-                  const c = hexToRgb01(it.color); const col = rgb(c.r, c.g, c.b);
+                  const bc = hexToRgb01(it.color); const border = rgb(bc.r, bc.g, bc.b);
+                  const bw = it.borderWidth != null ? it.borderWidth : 2.5;
+                  const fc = hexToRgb01(it.fillColor || "#facc15");
+                  const fillOpts = it.fill === false ? {} : { color: rgb(fc.r, fc.g, fc.b), opacity: it.opacity != null ? it.opacity : 0.45 };
                   if (it.shape === "line") {
                     const a = m.pt(it.x, it.y + (it.dir === "up" ? it.h : 0)), b = m.pt(it.x + it.w, it.y + (it.dir === "up" ? 0 : it.h));
-                    page.drawLine({ start: a, end: b, thickness: 2.5, color: col });
+                    page.drawLine({ start: a, end: b, thickness: Math.max(bw, 0.5), color: border,
+                      opacity: it.fill === false ? 1 : Math.max(it.opacity != null ? it.opacity : 0.45, 0.15) });
                   } else if (it.shape === "circle") {
                     const ctr = m.pt(it.x + it.w / 2, it.y + it.h / 2);
-                    page.drawEllipse({ x: ctr.x, y: ctr.y, xScale: it.w / 2, yScale: it.h / 2, rotate: m.rot, borderColor: col, borderWidth: 2.5 });
+                    page.drawEllipse(Object.assign({ x: ctr.x, y: ctr.y, xScale: it.w / 2, yScale: it.h / 2, rotate: m.rot,
+                      borderColor: border, borderWidth: bw, borderOpacity: 1 }, fillOpts));
+                  } else if (it.shape === "polygon" && it.pts && it.pts.length > 2) {
+                    /* drawSvgPath: origin is the display top-left in PDF
+                       coords, path y grows downward (verified visually). */
+                    const origin = m.pt(it.x, it.y);
+                    const path = it.pts.map((q, k) => (k ? "L " : "M ") + (q[0] * it.w).toFixed(2) + " " + (q[1] * it.h).toFixed(2)).join(" ") + " Z";
+                    page.drawSvgPath(path, Object.assign({ x: origin.x, y: origin.y, rotate: m.rot,
+                      borderColor: border, borderWidth: bw, borderOpacity: 1 }, fillOpts));
                   } else {
                     const bl = m.pt(it.x, it.y + it.h);
-                    page.drawRectangle({ x: bl.x, y: bl.y, width: it.w, height: it.h, rotate: m.rot, borderColor: col, borderWidth: 2.5 });
+                    page.drawRectangle(Object.assign({ x: bl.x, y: bl.y, width: it.w, height: it.h, rotate: m.rot,
+                      borderColor: border, borderWidth: bw, borderOpacity: 1 }, fillOpts));
                   }
                 } else if (it.type === "stroke") {
                   const c = hexToRgb01(it.color); const col = rgb(c.r, c.g, c.b);
@@ -1724,7 +1930,10 @@
                   }));
                   page.node.addAnnot(ref);
                 } else if (it.type === "form") {
-                  const bl = m.pt(it.x, it.y + it.h); const name = "field_" + it.id;
+                  const bl = m.pt(it.x, it.y + it.h);
+                  let name = "field_" + String(it.id).replace(/[^A-Za-z0-9_]/g, "_");
+                  const taken = new Set(form.getFields().map((f) => f.getName()));
+                  if (taken.has(name)) { let k = 2; while (taken.has(name + "_" + k)) k++; name = name + "_" + k; }
                   const opts = { x: bl.x, y: bl.y, width: it.w, height: it.h, rotate: m.rot, borderColor: rgb(0.3, 0.35, 0.45), borderWidth: 1, backgroundColor: rgb(1, 1, 1) };
                   if (it.formType === "checkbox") form.createCheckBox(name).addToPage(page, opts);
                   else { const tf = form.createTextField(name); tf.addToPage(page, opts); tf.setFontSize(11); if (it.value) tf.setText(it.value); }

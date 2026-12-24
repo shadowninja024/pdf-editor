@@ -65,6 +65,17 @@
       .markup-underline { border-bottom:2px solid currentColor; }
       .markup-strike { background:linear-gradient(to bottom, transparent 48%, currentColor 48%, currentColor 56%, transparent 56%); }
       .redact-box { background:#111827; color:#fff; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; letter-spacing:.08em; }
+      /* category option panels: only the active category shows */
+      .tool-panel { display:none; flex:1 1 100%; flex-wrap:wrap; align-items:center; gap:8px; }
+      #activeToolHint { flex:1 1 100%; }
+      .tool-panel.active { display:flex; }
+      .opt-help { font-size:.78rem; color:var(--muted); max-width:560px; }
+      .subtool-btn { padding:6px 10px; border:1px solid var(--border); border-radius:8px; background:transparent; color:inherit; font-size:.78rem; font-weight:700; cursor:pointer; white-space:nowrap; }
+      .subtool-btn.active { background:linear-gradient(135deg,#ff1f57,#b00036); color:#fff; border-color:#ff6a8e; }
+      .thumb-placeholder { width:54px; height:70px; display:flex; align-items:center; justify-content:center; background:#f1f5f9; color:#64748b; font-size:10px; border-radius:4px; }
+      .doc-item svg.shape-svg { display:block; width:100%; height:100%; overflow:visible; pointer-events:none; }
+      .poly-preview { position:absolute; left:0; top:0; pointer-events:none; overflow:visible; z-index:9; }
+      input[type="range"].opacity-range { width:110px; vertical-align:middle; }
     </style>
   </head>
   <body>
@@ -107,68 +118,98 @@
           </div>
 
           <div id="sejdaToolbar" class="sejda-toolbar" role="toolbar" aria-label="PDF Editing Tools">
-            <button type="button" class="sejda-tool-btn active" data-tool="select"><span class="sejda-tool-badge">↖</span><span>Select / Move</span></button>
-            <button type="button" class="sejda-tool-btn" data-tool="text"><span class="sejda-tool-badge">T</span><span>Text &amp; Edit PDF Text</span></button>
-            <button type="button" class="sejda-tool-btn" data-tool="link"><span class="sejda-tool-badge">🔗</span><span>Links</span></button>
-            <button type="button" class="sejda-tool-btn" data-tool="form"><span class="sejda-tool-badge">☐</span><span>Forms</span></button>
-            <button type="button" class="sejda-tool-btn" data-tool="image"><span class="sejda-tool-badge">🖼</span><span>Images</span></button>
-            <button type="button" class="sejda-tool-btn" data-tool="sign"><span class="sejda-tool-badge">✍</span><span>Sign</span></button>
-            <button type="button" class="sejda-tool-btn" data-tool="shape"><span class="sejda-tool-badge">◇</span><span>Shapes</span></button>
-            <button type="button" class="sejda-tool-btn" data-tool="annotate"><span class="sejda-tool-badge">🖍</span><span>Annotate</span></button>
-            <button type="button" class="sejda-tool-btn" data-tool="whiteout"><span class="sejda-tool-badge">⬜</span><span>Whiteout</span></button>
-            <button type="button" class="sejda-tool-btn" data-tool="highlight"><span class="sejda-tool-badge">▭</span><span>Highlight</span></button>
-            <button type="button" class="sejda-tool-btn" data-tool="underline"><span class="sejda-tool-badge">U</span><span>Underline</span></button>
-            <button type="button" class="sejda-tool-btn" data-tool="strike"><span class="sejda-tool-badge">S</span><span>Strikethrough</span></button>
-            <button type="button" class="sejda-tool-btn" data-tool="redact"><span class="sejda-tool-badge">■</span><span>Redact</span></button>
-            <button type="button" class="sejda-tool-btn" data-tool="undo"><span class="sejda-tool-badge">↶</span><span>Undo</span></button>
-            <button type="button" class="sejda-tool-btn" data-tool="redo"><span class="sejda-tool-badge">↷</span><span>Redo</span></button>
-            <button type="button" class="sejda-tool-btn" data-tool="find"><span class="sejda-tool-badge">🔍</span><span>Find &amp; Replace</span></button>
+            <button type="button" class="sejda-tool-btn active" data-category="select" data-tool="select"><span class="sejda-tool-badge">↖</span><span>Select / Move</span></button>
+            <button type="button" class="sejda-tool-btn" data-category="text" data-tool="text"><span class="sejda-tool-badge">T</span><span>Text &amp; Edit PDF Text</span></button>
+            <button type="button" class="sejda-tool-btn" data-category="link" data-tool="link"><span class="sejda-tool-badge">🔗</span><span>Links</span></button>
+            <button type="button" class="sejda-tool-btn" data-category="form" data-tool="form"><span class="sejda-tool-badge">☐</span><span>Forms</span></button>
+            <button type="button" class="sejda-tool-btn" data-category="image" data-tool="image"><span class="sejda-tool-badge">🖼</span><span>Images</span></button>
+            <button type="button" class="sejda-tool-btn" data-category="sign" data-tool="sign"><span class="sejda-tool-badge">✍</span><span>Sign</span></button>
+            <button type="button" class="sejda-tool-btn" data-category="shape" data-tool="shape"><span class="sejda-tool-badge">◇</span><span>Shapes</span></button>
+            <button type="button" class="sejda-tool-btn" data-category="annotate" data-tool="annotate"><span class="sejda-tool-badge">🖍</span><span>Annotate</span></button>
+            <button type="button" class="sejda-tool-btn" data-tool="undo" title="Undo (Ctrl+Z)"><span class="sejda-tool-badge">↶</span><span>Undo</span></button>
+            <button type="button" class="sejda-tool-btn" data-tool="redo" title="Redo (Ctrl+Y)"><span class="sejda-tool-badge">↷</span><span>Redo</span></button>
+            <button type="button" class="sejda-tool-btn" data-tool="find" title="Find &amp; Replace (Ctrl+F)"><span class="sejda-tool-badge">🔍</span><span>Find &amp; Replace</span></button>
           </div>
 
           <div id="sejdaStylebar" class="sejda-stylebar">
-            <label id="optFontFamilyWrap">Font:
-              <select id="toolFontFamily">
-                <option value="sans">Sans (Helvetica)</option>
-                <option value="serif">Serif (Times)</option>
-                <option value="mono">Mono (Courier)</option>
-              </select>
-            </label>
-            <label id="optFontWeightWrap">Style:
-              <select id="toolFontWeight">
-                <option value="regular">Regular</option>
-                <option value="bold">Bold</option>
-                <option value="italic">Italic</option>
-                <option value="bolditalic">Bold Italic</option>
-              </select>
-            </label>
-            <label id="optFontSizeWrap">Size:
-              <input id="toolFontSize" type="number" min="3" max="200" step="0.5" value="14" style="width:64px;" />
-            </label>
-            <label id="optColorWrap">Color:
-              <input id="toolColor" type="color" value="#0f172a" />
-            </label>
-            <label id="optLinkWrap" style="display:none;">URL:
-              <input id="toolLinkInput" type="text" value="https://example.com" style="width:170px;" />
-            </label>
-            <label id="optFormWrap" style="display:none;">Type:
-              <select id="toolFormType">
-                <option value="text">Text Field</option>
-                <option value="checkbox">Checkbox</option>
-              </select>
-              <input id="toolFormValue" type="text" placeholder="Default text" style="width:115px;" />
-            </label>
-            <label id="optShapeWrap" style="display:none;">Shape:
-              <select id="toolShapeType">
-                <option value="rect">Rectangle</option>
-                <option value="circle">Ellipse / Circle</option>
-                <option value="line">Line</option>
-              </select>
-            </label>
-            <label title="Outline every editable piece of text">
-              <input id="showSegToggle" type="checkbox" /> Highlight text
-            </label>
-            <button id="openSignPadBtn" type="button" class="btn btn-sm">Draw Signature</button>
-            <button id="duplicateItemBtn" type="button" class="btn btn-sm" title="Duplicate selected item (Ctrl+D)">Duplicate item</button>
+            <div class="tool-panel active" data-panel="select">
+              <label title="Outline every editable piece of text"><input id="showSegToggle" type="checkbox" /> Highlight text</label>
+              <button type="button" class="btn btn-sm duplicateItemBtn" title="Duplicate selected item (Ctrl+D)">Duplicate item</button>
+              <span class="opt-help">Tap existing text to edit it. Drag added items to move them.</span>
+            </div>
+            <div class="tool-panel" data-panel="text">
+              <label>Font:
+                <select id="toolFontFamily">
+                  <option value="sans">Sans (Helvetica)</option>
+                  <option value="serif">Serif (Times)</option>
+                  <option value="mono">Mono (Courier)</option>
+                </select>
+              </label>
+              <label>Style:
+                <select id="toolFontWeight">
+                  <option value="regular">Regular</option>
+                  <option value="bold">Bold</option>
+                  <option value="italic">Italic</option>
+                  <option value="bolditalic">Bold Italic</option>
+                </select>
+              </label>
+              <label>Size: <input id="toolFontSize" type="number" min="3" max="200" step="0.5" value="14" style="width:64px;" /></label>
+              <label>Color: <input id="toolColor" type="color" value="#0f172a" /></label>
+              <span class="opt-help">Tap existing text to edit it in place, or tap empty space to add text.</span>
+            </div>
+            <div class="tool-panel" data-panel="link">
+              <label>URL: <input id="toolLinkInput" type="text" value="https://example.com" style="width:200px;" /></label>
+              <span class="opt-help">Drag a box on the page to make that area a clickable link.</span>
+            </div>
+            <div class="tool-panel" data-panel="form">
+              <label>Type:
+                <select id="toolFormType">
+                  <option value="text">Text Field</option>
+                  <option value="checkbox">Checkbox</option>
+                </select>
+              </label>
+              <label>Default text: <input id="toolFormValue" type="text" placeholder="Optional" style="width:130px;" /></label>
+              <span class="opt-help">Forms adds fillable fields other people can type / tick in after downloading the PDF. Tap the page to place a field, drag to move, corner to resize.</span>
+            </div>
+            <div class="tool-panel" data-panel="image">
+              <button id="chooseImageBtn" type="button" class="btn btn-sm">Choose image…</button>
+              <span class="opt-help">Choose an image, then tap the page where it should go.</span>
+            </div>
+            <div class="tool-panel" data-panel="sign">
+              <button id="openSignPadBtn" type="button" class="btn btn-sm">Draw Signature</button>
+              <span class="opt-help">Draw your signature, then tap the page to place it.</span>
+            </div>
+            <div class="tool-panel" data-panel="shape">
+              <label>Shape:
+                <select id="toolShapeType">
+                  <option value="rect">Rectangle</option>
+                  <option value="circle">Ellipse / Circle</option>
+                  <option value="line">Line</option>
+                  <option value="polygon">Polygon (click points)</option>
+                </select>
+              </label>
+              <label>Border: <input id="toolShapeBorderColor" type="color" value="#e11d48" /></label>
+              <label>Border width: <input id="toolShapeBorderWidth" type="number" min="0" max="20" step="0.5" value="2.5" style="width:58px;" /></label>
+              <label title="Fill the inside of the shape"><input id="toolShapeFill" type="checkbox" checked /> Fill</label>
+              <label>Fill color: <input id="toolShapeFillColor" type="color" value="#facc15" /></label>
+              <label>Fill opacity:
+                <input id="toolShapeOpacity" class="opacity-range" type="range" min="0" max="100" step="5" value="45" />
+                <span id="toolShapeOpacityLabel">45%</span>
+              </label>
+              <button id="finishPolygonBtn" type="button" class="btn btn-sm btn-primary" style="display:none;">✓ Finish polygon</button>
+              <button type="button" class="btn btn-sm duplicateItemBtn">Duplicate item</button>
+              <span class="opt-help" id="shapeHelp">Drag on the page to draw. Polygon: click each corner, then Finish / double-click / Enter. Esc cancels.</span>
+            </div>
+            <div class="tool-panel" data-panel="annotate">
+              <button type="button" class="subtool-btn active" data-subtool="annotate">✎ Draw</button>
+              <button type="button" class="subtool-btn" data-subtool="highlight">▭ Highlight</button>
+              <button type="button" class="subtool-btn" data-subtool="underline">U Underline</button>
+              <button type="button" class="subtool-btn" data-subtool="strike">S Strikethrough</button>
+              <button type="button" class="subtool-btn" data-subtool="whiteout">⬜ Whiteout</button>
+              <button type="button" class="subtool-btn" data-subtool="redact">■ Redact</button>
+              <label>Color: <input id="toolAnnotateColor" type="color" value="#ef4444" /></label>
+              <span class="opt-help" id="annotateHelp">Draw freehand on the page. Redact permanently removes content underneath on export; Whiteout only covers it.</span>
+            </div>
             <span id="activeToolHint" style="margin-left:auto; color:var(--muted); font-size:.75rem;">Active: Select / Move</span>
           </div>
           <div id="editorHint" class="editor-hint"></div>
@@ -197,8 +238,10 @@
                 <button id="prevPageBtn" type="button" class="btn btn-sm" disabled>‹ Prev</button>
                 <span id="pageIndicator">Page 0 / 0</span>
                 <button id="nextPageBtn" type="button" class="btn btn-sm" disabled>Next ›</button>
+              <button id="zoomOutBtn" type="button" class="btn btn-sm" disabled title="Zoom out (−, or Ctrl+scroll)">−</button>
+              <span id="zoomLabel" style="font-size:.78rem;font-weight:700;min-width:44px;text-align:center;">100%</span>
+              <button id="zoomInBtn" type="button" class="btn btn-sm" disabled title="Zoom in (+, or Ctrl+scroll)">+</button>
               <button id="fitZoomBtn" type="button" class="btn btn-sm" disabled title="Fit page to width (0)">Fit width</button>
-              <span id="zoomLabel" style="font-size:.78rem;font-weight:700;">100%</span>
               </div>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button id="rotatePageBtn" type="button" class="btn btn-sm" disabled>↻ Rotate Page</button>
