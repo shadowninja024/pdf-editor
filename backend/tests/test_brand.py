@@ -24,8 +24,8 @@ def test_manifest():
     m = json.loads((PUB / "site.webmanifest").read_text(encoding="utf-8"))
     assert m["name"] == "Free PDF Studio"
     assert m["short_name"] == "PDF Studio"
-    assert m["theme_color"] == m["background_color"] == "#12040a"
-    assert {i["src"] for i in m["icons"]} == {"/favicon.svg", "/logo.svg"}
+    assert m["theme_color"] == m["background_color"] == "#0e0e14"
+    assert {i["src"] for i in m["icons"]} == {"/favicon.svg?v=2", "/logo.svg?v=2"}
     assert "no uploads" in m["description"]
 
 
@@ -35,12 +35,12 @@ def test_every_page_has_logo_favicon_and_meta():
     for f in pages():
         rel = str(f.relative_to(PUB))
         text = f.read_text(encoding="utf-8")
-        assert '<img class="brand-logo" src="/logo.svg"' in text, rel
-        assert '<link rel="icon" href="/favicon.svg"' in text, rel
-        assert '<link rel="apple-touch-icon" href="/logo.svg"' in text, rel
+        assert '<img class="brand-logo" src="/logo.svg?v=2"' in text, rel
+        assert '<link rel="icon" href="/favicon.svg?v=2"' in text, rel
+        assert '<link rel="apple-touch-icon" href="/logo.svg?v=2"' in text, rel
         assert '<link rel="manifest" href="/site.webmanifest"' in text, rel
-        assert '<meta name="theme-color" content="#12040a"' in text, rel
-        assert f'property="og:image" content="{BASE}/og-image.svg"' in text, rel
+        assert '<meta name="theme-color" content="#0e0e14"' in text, rel
+        assert f'property="og:image" content="{BASE}/og-image.svg?v=2"' in text, rel
         assert 'name="twitter:card" content="summary_large_image"' in text, rel
         canonical = BASE + ("/" if rel == "index.html" else f"/{rel}")
         assert f'<link rel="canonical" href="{canonical}"' in text, rel
@@ -64,5 +64,5 @@ def test_homepage_description_hero_and_jsonld():
 
 def test_readme_has_logo_and_description():
     text = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert 'src="public/logo.svg"' in text
+    assert 'src="public/logo.svg?v=2"' in text
     assert "your files never leave your device" in text
