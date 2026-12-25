@@ -1,4 +1,4 @@
-<p align="center"><img src="public/logo.svg?v=2" alt="Free PDF Studio logo" width="96" height="96" /></p>
+<p align="center"><img src="public/logo.svg?v=3" alt="Free PDF Studio logo" width="96" height="96" /></p>
 
 # Free PDF Studio
 
