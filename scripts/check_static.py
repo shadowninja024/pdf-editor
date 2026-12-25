@@ -55,17 +55,17 @@ def check_meta(html_files):
 def check_brand(html_files):
     """Logo, favicon, manifest and social meta on every page."""
     required = [
-        (r'<link rel="icon" href="/favicon\.svg\?v=3"', "favicon.svg link"),
-        (r'<link rel="apple-touch-icon" href="/logo\.svg\?v=3"', "apple-touch-icon"),
+        (r'<link rel="icon" href="/favicon\.svg\?v=4"', "favicon.svg link"),
+        (r'<link rel="apple-touch-icon" href="/logo\.svg\?v=4"', "apple-touch-icon"),
         (r'<link rel="manifest" href="/site\.webmanifest"', "web manifest"),
         (r'<link rel="canonical" href="https://pdf-editor\.shadowninja\.workers\.dev/',
          "canonical URL"),
-        (r'<meta property="og:image" content="https://[^"]+/og-image\.svg\?v=3"',
+        (r'<meta property="og:image" content="https://[^"]+/og-image\.svg\?v=4"',
          "og:image"),
         (r'<meta name="twitter:card" content="summary_large_image"',
          "twitter card"),
         (r'<meta name="theme-color" content="#0e0e14"', "theme-color"),
-        (r'<img class="brand-logo" src="/logo\.svg\?v=3"', "header logo"),
+        (r'<img class="brand-logo" src="/logo\.svg\?v=4"', "header logo"),
     ]
     for f in html_files:
         text = f.read_text(errors="replace")

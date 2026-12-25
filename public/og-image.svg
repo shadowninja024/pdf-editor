@@ -6,11 +6,9 @@
   </defs>
   <rect width="1200" height="630" fill="url(#bg)"/><rect width="1200" height="630" fill="url(#glow)"/>
   <g transform="translate(92,150) scale(5.15)">
-    <rect width="64" height="64" rx="16" fill="#121018"/>
-    <rect x="13" y="17" width="27" height="35" rx="6" fill="#FF2E63" opacity=".38" transform="rotate(-11 26 34)"/>
-    <rect x="24" y="11" width="27" height="42" rx="6" fill="url(#accent)"/>
-    <path d="M31.5 43.5 44.5 22" stroke="#fff" stroke-width="6.5" stroke-linecap="round"/>
-    <circle cx="31.5" cy="43.5" r="3.4" fill="#fff"/>
+    <rect width="64" height="64" rx="16" fill="url(#accent)"/>
+    <path d="M45 0h19v19z" fill="#ffffff" opacity=".16"/>
+    <path fill="#ffffff" fill-rule="evenodd" d="M20.5 50.5v-37h15.2a11.8 11.8 0 0 1 0 23.6h-6.2v13.4zM29.5 22h6.1a3.8 3.8 0 0 1 0 7.6h-6.1z"/>
   </g>
   <text x="490" y="252" font-family="Arial,Helvetica,sans-serif" font-size="82" font-weight="800" fill="#ffffff">Free <tspan fill="url(#accent)">PDF</tspan> Studio</text>
   <text x="494" y="322" font-family="Arial,Helvetica,sans-serif" font-size="39" fill="#f3c2d0">Edit, merge, compress, split,</text>

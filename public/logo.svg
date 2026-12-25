@@ -2,12 +2,11 @@
   <title>Free PDF Studio</title>
   <defs>
     <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#FF2E63"/><stop offset="1" stop-color="#FF7A3D"/>
+      <stop offset="0" stop-color="#FF2E63"/><stop offset=".55" stop-color="#F43F5E"/><stop offset="1" stop-color="#FF7A3D"/>
     </linearGradient>
+    <clipPath id="tile"><rect width="64" height="64" rx="16"/></clipPath>
   </defs>
-  <rect width="64" height="64" rx="16" fill="#121018"/>
-  <rect x="13" y="17" width="27" height="35" rx="6" fill="#FF2E63" opacity=".38" transform="rotate(-11 26 34)"/>
-  <rect x="24" y="11" width="27" height="42" rx="6" fill="url(#g)"/>
-  <path d="M31.5 43.5 44.5 22" stroke="#fff" stroke-width="6.5" stroke-linecap="round"/>
-  <circle cx="31.5" cy="43.5" r="3.4" fill="#fff"/>
+  <rect width="64" height="64" rx="16" fill="url(#g)"/>
+  <g clip-path="url(#tile)"><path d="M45 0h19v19z" fill="#ffffff" opacity=".16"/></g>
+  <path fill="#ffffff" fill-rule="evenodd" d="M20.5 50.5v-37h15.2a11.8 11.8 0 0 1 0 23.6h-6.2v13.4zM29.5 22h6.1a3.8 3.8 0 0 1 0 7.6h-6.1z"/>
 </svg>
